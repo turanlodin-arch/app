@@ -77,6 +77,7 @@ class ProjectUpdate(BaseModel):
     doelgroepen: Optional[str] = None
     probleemschets: Optional[str] = None
     status: Optional[Literal["concept", "in_progress", "completed"]] = None
+    completed_steps: Optional[Dict[str, bool]] = None
 
 class ProjectResponse(BaseModel):
     id: str
