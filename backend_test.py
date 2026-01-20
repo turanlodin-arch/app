@@ -249,6 +249,137 @@ class PolicyWizardAPITester:
         
         return True
 
+    def test_mechanisms(self):
+        """Test mechanisms management (Step E)"""
+        print("\n🔍 Testing Mechanisms (Step E)...")
+        
+        if not self.strategic_goal_id:
+            self.log_test("Mechanisms", False, "No strategic goal ID available")
+            return False
+        
+        # Create mechanism
+        mechanism_data = {
+            "strategic_goal_id": self.strategic_goal_id,
+            "statement": "Door vroegsignalering kunnen we schulden aanpakken voordat ze problematisch worden",
+            "assumptions": "Ketenpartners zijn bereid om informatie te delen",
+            "risks": "Privacy wetgeving kan samenwerking beperken"
+        }
+        
+        success, status, data = self.make_request('POST', 'mechanisms', mechanism_data, expected_status=200)
+        if success and 'id' in data:
+            self.mechanism_id = data['id']
+            self.log_test("Create mechanism", True, f"Mechanism ID: {self.mechanism_id}")
+        else:
+            self.log_test("Create mechanism", False, 
+                         f"Creation failed: {data.get('detail', 'Unknown error')}", 200, status)
+            return False
+        
+        # Get mechanisms by strategic goal
+        success, status, data = self.make_request('GET', f'mechanisms/{self.strategic_goal_id}', expected_status=200)
+        self.log_test("Get mechanisms by strategic goal", success, 
+                     f"Found {len(data) if isinstance(data, list) else 0} mechanisms", 200, status)
+        
+        return True
+
+    def test_year_goals(self):
+        """Test year goals management (Step F)"""
+        print("\n🔍 Testing Year Goals (Step F)...")
+        
+        if not self.strategic_goal_id:
+            self.log_test("Year goals", False, "No strategic goal ID available")
+            return False
+        
+        # Create year goal
+        year_goal_data = {
+            "strategic_goal_id": self.strategic_goal_id,
+            "statement": "In 2025 zijn 500 jongeren bereikt met preventieve schuldhulp",
+            "year": 2025
+        }
+        
+        success, status, data = self.make_request('POST', 'year-goals', year_goal_data, expected_status=200)
+        if success and 'id' in data:
+            self.year_goal_id = data['id']
+            self.log_test("Create year goal", True, f"Year Goal ID: {self.year_goal_id}")
+        else:
+            self.log_test("Create year goal", False, 
+                         f"Creation failed: {data.get('detail', 'Unknown error')}", 200, status)
+            return False
+        
+        # Get year goals by strategic goal
+        success, status, data = self.make_request('GET', f'year-goals/{self.strategic_goal_id}', expected_status=200)
+        self.log_test("Get year goals by strategic goal", success, 
+                     f"Found {len(data) if isinstance(data, list) else 0} year goals", 200, status)
+        
+        return True
+
+    def test_interventions(self):
+        """Test interventions management (Step G)"""
+        print("\n🔍 Testing Interventions (Step G)...")
+        
+        if not self.year_goal_id:
+            self.log_test("Interventions", False, "No year goal ID available")
+            return False
+        
+        # Create intervention
+        intervention_data = {
+            "year_goal_id": self.year_goal_id,
+            "statement": "Training schuldenpreventie voor jongerenwerkers",
+            "owner": "Afdeling Jeugd",
+            "timeline": "Q1-Q2 2025",
+            "budget_tag": "€50.000"
+        }
+        
+        success, status, data = self.make_request('POST', 'interventions', intervention_data, expected_status=200)
+        if success and 'id' in data:
+            self.intervention_id = data['id']
+            self.log_test("Create intervention", True, f"Intervention ID: {self.intervention_id}")
+        else:
+            self.log_test("Create intervention", False, 
+                         f"Creation failed: {data.get('detail', 'Unknown error')}", 200, status)
+            return False
+        
+        # Get interventions by year goal
+        success, status, data = self.make_request('GET', f'interventions/{self.year_goal_id}', expected_status=200)
+        self.log_test("Get interventions by year goal", success, 
+                     f"Found {len(data) if isinstance(data, list) else 0} interventions", 200, status)
+        
+        return True
+
+    def test_indicators(self):
+        """Test indicators management (Step H)"""
+        print("\n🔍 Testing Indicators (Step H)...")
+        
+        if not self.year_goal_id:
+            self.log_test("Indicators", False, "No year goal ID available")
+            return False
+        
+        # Create indicator
+        indicator_data = {
+            "year_goal_id": self.year_goal_id,
+            "indicator_type": "outcome",
+            "definition": "Aantal jongeren met problematische schulden",
+            "unit": "aantal",
+            "source": "CBS",
+            "frequency": "jaarlijks",
+            "owner": "Beleidsmedewerker Jeugd"
+        }
+        
+        success, status, data = self.make_request('POST', 'indicators', indicator_data, expected_status=200)
+        if success and 'id' in data:
+            self.indicator_id = data['id']
+            self.log_test("Create indicator", True, f"Indicator ID: {self.indicator_id}")
+        else:
+            self.log_test("Create indicator", False, 
+                         f"Creation failed: {data.get('detail', 'Unknown error')}", 200, status)
+            return False
+        
+        # Get indicators by year goal
+        success, status, data = self.make_request('GET', f'indicators/{self.year_goal_id}', expected_status=200)
+        self.log_test("Get indicators by year goal", success, 
+                     f"Found {len(data) if isinstance(data, list) else 0} indicators", 200, status)
+        
+        return True
+
     def test_ai_functionality(self):
         """Test AI Coach and Validator endpoints"""
         print("\n🔍 Testing AI Functionality...")
