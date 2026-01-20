@@ -396,6 +396,7 @@ async def create_project(project_data: ProjectCreate, user: dict = Depends(get_c
         "status": "concept",
         "current_step": 1,
         "step_statuses": {},
+        "completed_steps": {},
         "created_at": now,
         "updated_at": now
     }
