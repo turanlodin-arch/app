@@ -102,6 +102,7 @@ export default function WizardPage() {
       setProject(projectRes.data);
       setCurrentStep(projectRes.data.current_step || 1);
       setOpenPoints(openPointsRes.data || []);
+      setCompletedSteps(projectRes.data.completed_steps || {});
       
       if (wizardRes.data.steps?.ambitie?.data) {
         setAmbitie(wizardRes.data.steps.ambitie.data.tekst || '');
