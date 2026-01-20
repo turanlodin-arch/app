@@ -1,25 +1,28 @@
 #!/usr/bin/env python3
 """
-Backend API Testing for Policy Goal-Tree Wizard
-Tests all endpoints with Dutch municipality use case
+Policy Goal-Tree Wizard V2 - Backend API Testing
+Tests all endpoints with Dutch language interface and AI functionality
 """
 
 import requests
-import sys
 import json
+import sys
 from datetime import datetime
-import uuid
+import time
 
 class PolicyWizardAPITester:
     def __init__(self, base_url="https://goal-tree-maker.preview.emergentagent.com"):
         self.base_url = base_url
+        self.api_url = f"{base_url}/api"
         self.token = None
         self.user_data = None
         self.project_id = None
         self.outcome_id = None
+        self.strategic_goal_id = None
+        self.open_point_id = None
         self.tests_run = 0
         self.tests_passed = 0
-        self.failed_tests = []
+        self.test_results = []
 
     def log_test(self, name, success, details=""):
         """Log test results"""
