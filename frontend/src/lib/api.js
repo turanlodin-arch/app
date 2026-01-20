@@ -69,6 +69,34 @@ export const strategicGoalsAPI = {
   delete: (id) => api.delete(`/strategic-goals/${id}`),
 };
 
+// Mechanisms API (Step E)
+export const mechanismsAPI = {
+  create: (data) => api.post('/mechanisms', data),
+  getByGoal: (strategicGoalId) => api.get(`/mechanisms/${strategicGoalId}`),
+  delete: (id) => api.delete(`/mechanisms/${id}`),
+};
+
+// Year Goals API (Step F)
+export const yearGoalsAPI = {
+  create: (data) => api.post('/year-goals', data),
+  getByGoal: (strategicGoalId) => api.get(`/year-goals/${strategicGoalId}`),
+  delete: (id) => api.delete(`/year-goals/${id}`),
+};
+
+// Interventions API (Step G)
+export const interventionsAPI = {
+  create: (data) => api.post('/interventions', data),
+  getByYearGoal: (yearGoalId) => api.get(`/interventions/${yearGoalId}`),
+  delete: (id) => api.delete(`/interventions/${id}`),
+};
+
+// Indicators API (Step H)
+export const indicatorsAPI = {
+  create: (data) => api.post('/indicators', data),
+  getByYearGoal: (yearGoalId) => api.get(`/indicators/${yearGoalId}`),
+  delete: (id) => api.delete(`/indicators/${id}`),
+};
+
 // AI API v2
 export const aiAPI = {
   coach: (data) => api.post('/ai/coach', data),
