@@ -19,6 +19,10 @@ class PolicyWizardAPITester:
         self.project_id = None
         self.outcome_id = None
         self.strategic_goal_id = None
+        self.mechanism_id = None
+        self.year_goal_id = None
+        self.intervention_id = None
+        self.indicator_id = None
         self.open_point_id = None
         self.tests_run = 0
         self.tests_passed = 0
