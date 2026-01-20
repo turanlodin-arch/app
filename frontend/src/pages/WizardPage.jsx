@@ -19,7 +19,7 @@ import {
   ArrowLeft, ArrowRight, Save, TreeDeciduous, Sparkles, Check, AlertTriangle,
   XCircle, Plus, Trash2, Download, FileJson, Home, Loader2, CheckCircle2,
   RefreshCw, HelpCircle, FileText, Wand2, ShieldCheck, AlertCircle, Target,
-  Lightbulb, Calendar, Activity, BarChart3
+  Lightbulb, Calendar, Activity, BarChart3, CheckCheck, Lock
 } from 'lucide-react';
 import { toast } from 'sonner';
 
