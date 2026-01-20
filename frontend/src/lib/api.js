@@ -1,0 +1,83 @@
+import axios from 'axios';
+
+const API_URL = process.env.REACT_APP_BACKEND_URL;
+
+const api = axios.create({
+  baseURL: `${API_URL}/api`,
+  headers: {
+    'Content-Type': 'application/json',
+  },
+});
+
+// Add auth token to requests
+api.interceptors.request.use((config) => {
+  const token = localStorage.getItem('token');
+  if (token) {
+    config.headers.Authorization = `Bearer ${token}`;
+  }
+  return config;
+});
+
+// Handle auth errors
+api.interceptors.response.use(
+  (response) => response,
+  (error) => {
+    if (error.response?.status === 401) {
+      localStorage.removeItem('token');
+      localStorage.removeItem('user');
+      window.location.href = '/login';
+    }
+    return Promise.reject(error);
+  }
+);
+
+// Auth API
+export const authAPI = {
+  register: (data) => api.post('/auth/register', data),
+  login: (data) => api.post('/auth/login', data),
+  getMe: () => api.get('/auth/me'),
+};
+
+// Projects API
+export const projectsAPI = {
+  create: (data) => api.post('/projects', data),
+  getAll: () => api.get('/projects'),
+  getOne: (id) => api.get(`/projects/${id}`),
+  update: (id, data) => api.patch(`/projects/${id}`, data),
+  delete: (id) => api.delete(`/projects/${id}`),
+};
+
+// Wizard API
+export const wizardAPI = {
+  save: (data) => api.post('/wizard/save', data),
+  getData: (projectId) => api.get(`/wizard/${projectId}`),
+  updateStep: (projectId, stepNumber) => api.patch(`/wizard/${projectId}/step/${stepNumber}`),
+};
+
+// Outcomes API
+export const outcomesAPI = {
+  create: (data) => api.post('/outcomes', data),
+  getByProject: (projectId) => api.get(`/outcomes/${projectId}`),
+  delete: (id) => api.delete(`/outcomes/${id}`),
+};
+
+// Strategic Goals API
+export const strategicGoalsAPI = {
+  create: (data) => api.post('/strategic-goals', data),
+  getByOutcome: (outcomeId) => api.get(`/strategic-goals/${outcomeId}`),
+  delete: (id) => api.delete(`/strategic-goals/${id}`),
+};
+
+// AI API
+export const aiAPI = {
+  coach: (data) => api.post('/ai/coach', data),
+  validate: (data) => api.post('/ai/validate', data),
+  generate: (projectId) => api.post('/ai/generate', { project_id: projectId }),
+};
+
+// Export API
+export const exportAPI = {
+  json: (projectId) => api.get(`/export/${projectId}/json`),
+};
+
+export default api;
