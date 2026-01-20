@@ -55,6 +55,7 @@ export default function WizardPage() {
   const [currentStep, setCurrentStep] = useState(1);
   const [saving, setSaving] = useState(false);
   const [lastSaved, setLastSaved] = useState(null);
+  const [completedSteps, setCompletedSteps] = useState({});
   
   // Step data
   const [ambitie, setAmbitie] = useState('');
