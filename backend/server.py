@@ -1,17 +1,20 @@
-from fastapi import FastAPI, APIRouter, HTTPException, Depends, status
+from fastapi import FastAPI, APIRouter, HTTPException, Depends, Response
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
+from fastapi.responses import StreamingResponse
 from dotenv import load_dotenv
 from starlette.middleware.cors import CORSMiddleware
 from motor.motor_asyncio import AsyncIOMotorClient
 import os
 import logging
 from pathlib import Path
-from pydantic import BaseModel, Field, ConfigDict, EmailStr
-from typing import List, Optional, Literal
+from pydantic import BaseModel, Field, EmailStr
+from typing import List, Optional, Literal, Dict, Any
 import uuid
 from datetime import datetime, timezone, timedelta
 import jwt
 import bcrypt
+import json
+import io
 from emergentintegrations.llm.chat import LlmChat, UserMessage
 
 ROOT_DIR = Path(__file__).parent
@@ -28,7 +31,7 @@ JWT_ALGORITHM = "HS256"
 JWT_EXPIRATION_HOURS = 24
 
 # Create the main app
-app = FastAPI(title="Policy Goal-Tree Wizard API")
+app = FastAPI(title="Policy Goal-Tree Wizard API v2")
 api_router = APIRouter(prefix="/api")
 security = HTTPBearer()
 
@@ -86,12 +89,9 @@ class ProjectResponse(BaseModel):
     probleemschets: str
     status: str
     current_step: int
+    step_statuses: Optional[Dict[str, str]] = None
     created_at: str
     updated_at: str
-
-class AmbitieData(BaseModel):
-    tekst: str
-    ai_samenvatting: Optional[str] = None
 
 class OutcomeCreate(BaseModel):
     project_id: str
@@ -126,27 +126,90 @@ class WizardStepSave(BaseModel):
     step_key: str
     data: dict
 
-class AIValidationRequest(BaseModel):
-    project_id: str
-    step_key: str
-    content: str
-    context: Optional[dict] = None
+# ============== NEW V2 MODELS ==============
 
-class AIValidationResponse(BaseModel):
+class CoachFeedbackItem(BaseModel):
+    field_path: str
+    suggested_text: str
+
+class CoachResponse(BaseModel):
+    step_key: str
+    summary: str
+    feedback: List[str]
+    rewrite_suggestions: List[CoachFeedbackItem]
+
+class ValidatorIssue(BaseModel):
+    type: Literal["STRUCTUUR", "TAAL", "MEETBAARHEID", "CONSISTENTIE", "HIERARCHIE"]
+    severity: Literal["LOW", "MEDIUM", "HIGH"]
+    message: str
+    fix_suggestion: str
+    field_path: Optional[str] = None
+
+class OpenPointItem(BaseModel):
+    id: str
+    title: str
+    question: str
+    related_field_paths: List[str]
+    severity: Literal["HIGH", "MEDIUM", "LOW"]
+
+class ValidatorResponse(BaseModel):
+    step_key: str
     score: int
     label: Literal["OK", "WAARSCHUWING", "BLOKKADE"]
-    issues: List[dict]
+    issues: List[ValidatorIssue]
+    open_points: List[OpenPointItem]
     rewritten_candidate: Optional[str] = None
-    open_points: List[str]
 
-class AICoachRequest(BaseModel):
+class AIRequest(BaseModel):
     project_id: str
     step_key: str
     content: str
     context: Optional[dict] = None
+
+class OpenPointCreate(BaseModel):
+    project_id: str
+    step_key: str
+    title: str
+    question: str
+    related_field_paths: List[str]
+    severity: Literal["HIGH", "MEDIUM", "LOW"]
+
+class OpenPointUpdate(BaseModel):
+    status: Literal["open", "resolved", "accepted"]
+    resolution_text: Optional[str] = None
+
+class OpenPointResponse(BaseModel):
+    id: str
+    project_id: str
+    step_key: str
+    title: str
+    question: str
+    related_field_paths: List[str]
+    severity: str
+    status: str
+    resolution_text: Optional[str] = None
+    created_at: str
+    updated_at: str
+
+class ValidationRunResponse(BaseModel):
+    id: str
+    project_id: str
+    step_key: str
+    run_type: str
+    score: int
+    label: str
+    issues: List[dict]
+    open_points: List[dict]
+    created_at: str
 
 class GenerateDocumentRequest(BaseModel):
     project_id: str
+
+class ExportReadinessResponse(BaseModel):
+    can_export: bool
+    has_blokkade: bool
+    unresolved_high_open_points: int
+    warnings: List[str]
 
 # ============== AUTH HELPERS ==============
 
@@ -262,6 +325,7 @@ async def create_project(project_data: ProjectCreate, user: dict = Depends(get_c
         "probleemschets": project_data.probleemschets,
         "status": "concept",
         "current_step": 1,
+        "step_statuses": {},
         "created_at": now,
         "updated_at": now
     }
@@ -309,10 +373,11 @@ async def delete_project(project_id: str, user: dict = Depends(get_current_user)
     if result.deleted_count == 0:
         raise HTTPException(status_code=404, detail="Project niet gevonden")
     
-    # Clean up related data
     await db.wizard_steps.delete_many({"project_id": project_id})
     await db.outcomes.delete_many({"project_id": project_id})
     await db.strategic_goals.delete_many({"project_id": project_id})
+    await db.open_points.delete_many({"project_id": project_id})
+    await db.validation_runs.delete_many({"project_id": project_id})
     
     return {"message": "Project verwijderd"}
 
@@ -320,7 +385,6 @@ async def delete_project(project_id: str, user: dict = Depends(get_current_user)
 
 @api_router.post("/wizard/save")
 async def save_wizard_step(step_data: WizardStepSave, user: dict = Depends(get_current_user)):
-    # Verify project ownership
     project = await db.projects.find_one({"id": step_data.project_id, "tenant_id": user["tenant_id"]})
     if not project:
         raise HTTPException(status_code=404, detail="Project niet gevonden")
@@ -347,7 +411,12 @@ async def get_wizard_data(project_id: str, user: dict = Depends(get_current_user
         raise HTTPException(status_code=404, detail="Project niet gevonden")
     
     steps = await db.wizard_steps.find({"project_id": project_id}, {"_id": 0}).to_list(20)
-    wizard_data = {step["step_key"]: step["data"] for step in steps}
+    wizard_data = {}
+    for step in steps:
+        wizard_data[step["step_key"]] = {
+            "data": step["data"],
+            "updated_at": step.get("updated_at")
+        }
     
     return {"project_id": project_id, "steps": wizard_data}
 
@@ -465,7 +534,7 @@ async def delete_strategic_goal(goal_id: str, user: dict = Depends(get_current_u
     await db.strategic_goals.delete_one({"id": goal_id})
     return {"message": "Strategisch doel verwijderd"}
 
-# ============== AI ROUTES ==============
+# ============== AI ROUTES V2 ==============
 
 async def get_llm_chat(system_message: str) -> LlmChat:
     api_key = os.environ.get('EMERGENT_LLM_KEY')
@@ -477,97 +546,334 @@ async def get_llm_chat(system_message: str) -> LlmChat:
     chat.with_model("openai", "gpt-5.2")
     return chat
 
-@api_router.post("/ai/coach")
-async def ai_coach(request: AICoachRequest, user: dict = Depends(get_current_user)):
-    project = await db.projects.find_one({"id": request.project_id, "tenant_id": user["tenant_id"]})
-    if not project:
-        raise HTTPException(status_code=404, detail="Project niet gevonden")
-    
-    step_prompts = {
-        "ambitie": "Je bent een beleidscoach voor Nederlandse gemeenten. Analyseer de ambitie en geef constructieve feedback. Vat samen in 3-5 zinnen. Check: geen interventies genoemd? Voldoende concreet? Doelgroep benoemd?",
-        "outcome": "Je bent een beleidscoach. Analyseer deze outcome op: actie-woorden die vermeden moeten worden (versterken, stimuleren, faciliteren, inzetten, optimaliseren - geef feedback om dit leefwereldverandering te maken), ontbrekende doelgroep/tijd, outcome die eigenlijk output is.",
-        "strategisch_doel": "Je bent een beleidscoach. Analyseer dit strategisch doel op: overlap met andere doelen, juiste hiërarchie, te abstract of te laag niveau."
-    }
-    
-    system_message = step_prompts.get(request.step_key, "Je bent een behulpzame beleidscoach voor Nederlandse gemeenten. Geef constructieve feedback.")
-    
-    try:
-        chat = await get_llm_chat(system_message)
-        context_str = f"\n\nContext: {request.context}" if request.context else ""
-        user_message = UserMessage(text=f"Beoordeel de volgende tekst en geef feedback:\n\n{request.content}{context_str}")
-        response = await chat.send_message(user_message)
-        
-        return {"feedback": response, "step_key": request.step_key}
-    except Exception as e:
-        logger.error(f"AI Coach error: {e}")
-        raise HTTPException(status_code=500, detail="AI Coach tijdelijk niet beschikbaar")
+STEP_HINTS = {
+    "B": {"name": "Ambitie", "hint": "Beschrijf de langetermijnvisie zonder interventies te noemen."},
+    "C": {"name": "Outcomes", "hint": "Template: Voor [doelgroep] is [situatie] binnen [termijn] [meetbaar anders]."},
+    "D": {"name": "Strategische Doelen", "hint": "Max 5-7 doelen per outcome, hiërarchisch correct."},
+    "E": {"name": "Mechanismen", "hint": "Verklaar waarom de strategie werkt (causaliteit)."},
+    "F": {"name": "Jaardoelen", "hint": "Concrete, meetbare doelen voor 1 jaar."},
+    "G": {"name": "Interventies", "hint": "Activiteiten gekoppeld aan jaardoelen."},
+    "H": {"name": "Indicatoren", "hint": "Minimaal 1 outcome-indicator per jaardoel."}
+}
 
-@api_router.post("/ai/validate", response_model=AIValidationResponse)
-async def ai_validate(request: AIValidationRequest, user: dict = Depends(get_current_user)):
-    project = await db.projects.find_one({"id": request.project_id, "tenant_id": user["tenant_id"]})
-    if not project:
-        raise HTTPException(status_code=404, detail="Project niet gevonden")
-    
-    system_message = """Je bent een strikte beleidsvalidator voor Nederlandse gemeenten. 
-Je moet EXACT dit JSON-formaat teruggeven, niets anders:
+COACH_SYSTEM_PROMPT = """Je bent een ervaren beleidscoach voor Nederlandse gemeenten. 
+Je taak is om constructieve begeleiding te geven zonder te blokkeren.
+
+STRIKTE REGELS:
+- Gebruik ALLEEN informatie die de gebruiker heeft gegeven
+- Voeg GEEN cijfers, bronnen, wetten of feiten toe
+- Geef herformuleringen die de betekenis behouden maar de formulering verbeteren
+- Max 5 zinnen samenvatting, max 3 feedback bullets
+
+Geef EXACT dit JSON-formaat terug:
 {
+  "step_key": "<step>",
+  "summary": "max 5 zinnen samenvatting van de input",
+  "feedback": ["bullet 1", "bullet 2", "bullet 3"],
+  "rewrite_suggestions": [
+    {"field_path": "veldnaam", "suggested_text": "verbeterde tekst"}
+  ]
+}"""
+
+VALIDATOR_SYSTEM_PROMPT = """Je bent een strikte beleidsvalidator voor Nederlandse gemeenten.
+Je taak is om de kwaliteit te beoordelen en open punten te identificeren.
+
+STRIKTE ANTI-HALLUCINATIE REGELS:
+- Gebruik ALLEEN informatie die de gebruiker heeft gegeven
+- Als informatie ontbreekt → maak een open_point, verzin NIETS
+- Geen cijfers, bronnen, wetten of feiten toevoegen
+- rewritten_candidate mag alleen herformuleren, niet toevoegen
+
+BLOKKADE alleen bij:
+- Outcome zonder doelgroep of termijn
+- Strategisch doel dat eigenlijk interventie is
+- Fundamenteel ontbrekende structuur
+
+Geef EXACT dit JSON-formaat terug:
+{
+  "step_key": "<step>",
   "score": 0-100,
   "label": "OK" | "WAARSCHUWING" | "BLOKKADE",
   "issues": [
     {
-      "type": "STRUCTUUR" | "TAAL" | "MEETBAARHEID" | "CONSISTENTIE" | "HIERARCHIE" | "PRIVACY",
+      "type": "STRUCTUUR" | "TAAL" | "MEETBAARHEID" | "CONSISTENTIE" | "HIERARCHIE",
       "severity": "LOW" | "MEDIUM" | "HIGH",
-      "message": "Korte feedback",
-      "fix_suggestion": "Concrete verbeteractie"
+      "message": "korte feedback",
+      "fix_suggestion": "concrete actie",
+      "field_path": "optioneel veldpad"
     }
   ],
-  "rewritten_candidate": "Optioneel: verbeterde versie",
-  "open_points": ["Wat ontbreekt nog?"]
+  "open_points": [
+    {
+      "id": "OP-001",
+      "title": "korte titel",
+      "question": "vraag aan gebruiker",
+      "related_field_paths": ["veld1"],
+      "severity": "HIGH" | "MEDIUM" | "LOW"
+    }
+  ],
+  "rewritten_candidate": "optioneel: verbeterde versie"
 }
 
-Regels:
-- issues max 3 items
-- label BLOKKADE alleen bij ernstige problemen (bijv. outcome mist doelgroep/termijn)
-- rewritten_candidate mag niet inhoud toevoegen
-- Gebruik uitsluitend user-provided content
-- Als info ontbreekt: markeer als open_point, verzin niet"""
+Max 3 issues, open_points zoveel als nodig."""
 
+@api_router.post("/ai/coach", response_model=CoachResponse)
+async def ai_coach_v2(request: AIRequest, user: dict = Depends(get_current_user)):
+    project = await db.projects.find_one({"id": request.project_id, "tenant_id": user["tenant_id"]})
+    if not project:
+        raise HTTPException(status_code=404, detail="Project niet gevonden")
+    
+    step_info = STEP_HINTS.get(request.step_key, {"name": request.step_key, "hint": ""})
+    
     try:
-        chat = await get_llm_chat(system_message)
-        context_str = f"\n\nContext: {request.context}" if request.context else ""
-        user_message = UserMessage(text=f"Valideer voor stap '{request.step_key}':\n\n{request.content}{context_str}")
+        chat = await get_llm_chat(COACH_SYSTEM_PROMPT)
+        context_str = f"\nProject: {project['titel']}\nDoelgroepen: {project['doelgroepen']}\nExtra context: {json.dumps(request.context)}" if request.context else f"\nProject: {project['titel']}\nDoelgroepen: {project['doelgroepen']}"
+        
+        user_message = UserMessage(text=f"""Stap: {request.step_key} - {step_info['name']}
+Hint: {step_info['hint']}
+{context_str}
+
+Input van gebruiker:
+{request.content}""")
+        
         response = await chat.send_message(user_message)
         
-        # Parse JSON from response
-        import json
+        # Log for audit (metadata only)
+        await db.ai_audit_log.insert_one({
+            "project_id": request.project_id,
+            "step_key": request.step_key,
+            "type": "coach",
+            "timestamp": datetime.now(timezone.utc).isoformat(),
+            "user_id": user["id"],
+            "content_length": len(request.content),
+            "response_length": len(response)
+        })
+        
+        # Parse JSON
         try:
-            # Try to extract JSON from response
             json_start = response.find('{')
             json_end = response.rfind('}') + 1
             if json_start != -1 and json_end > json_start:
-                json_str = response[json_start:json_end]
-                result = json.loads(json_str)
-                return AIValidationResponse(
-                    score=result.get("score", 50),
-                    label=result.get("label", "WAARSCHUWING"),
-                    issues=result.get("issues", [])[:3],
-                    rewritten_candidate=result.get("rewritten_candidate"),
-                    open_points=result.get("open_points", [])
+                result = json.loads(response[json_start:json_end])
+                return CoachResponse(
+                    step_key=request.step_key,
+                    summary=result.get("summary", ""),
+                    feedback=result.get("feedback", [])[:3],
+                    rewrite_suggestions=[
+                        CoachFeedbackItem(**s) for s in result.get("rewrite_suggestions", [])[:5]
+                    ]
                 )
         except json.JSONDecodeError:
             pass
         
-        # Fallback response
-        return AIValidationResponse(
-            score=50,
-            label="WAARSCHUWING",
-            issues=[{"type": "STRUCTUUR", "severity": "MEDIUM", "message": "Validatie kon niet worden voltooid", "fix_suggestion": "Probeer opnieuw"}],
-            rewritten_candidate=None,
-            open_points=["AI validatie niet volledig uitgevoerd"]
+        return CoachResponse(
+            step_key=request.step_key,
+            summary="Feedback kon niet worden verwerkt.",
+            feedback=["Probeer opnieuw of pas de input aan."],
+            rewrite_suggestions=[]
+        )
+    except Exception as e:
+        logger.error(f"AI Coach error: {e}")
+        raise HTTPException(status_code=500, detail="AI Coach tijdelijk niet beschikbaar")
+
+@api_router.post("/ai/validate", response_model=ValidatorResponse)
+async def ai_validate_v2(request: AIRequest, user: dict = Depends(get_current_user)):
+    project = await db.projects.find_one({"id": request.project_id, "tenant_id": user["tenant_id"]})
+    if not project:
+        raise HTTPException(status_code=404, detail="Project niet gevonden")
+    
+    step_info = STEP_HINTS.get(request.step_key, {"name": request.step_key, "hint": ""})
+    
+    try:
+        chat = await get_llm_chat(VALIDATOR_SYSTEM_PROMPT)
+        context_str = f"\nProject: {project['titel']}\nDoelgroepen: {project['doelgroepen']}\nExtra context: {json.dumps(request.context)}" if request.context else f"\nProject: {project['titel']}\nDoelgroepen: {project['doelgroepen']}"
+        
+        user_message = UserMessage(text=f"""Valideer stap: {request.step_key} - {step_info['name']}
+Verwachting: {step_info['hint']}
+{context_str}
+
+Input van gebruiker:
+{request.content}""")
+        
+        response = await chat.send_message(user_message)
+        
+        # Parse JSON
+        result = None
+        try:
+            json_start = response.find('{')
+            json_end = response.rfind('}') + 1
+            if json_start != -1 and json_end > json_start:
+                result = json.loads(response[json_start:json_end])
+        except json.JSONDecodeError:
+            result = {"score": 50, "label": "WAARSCHUWING", "issues": [], "open_points": []}
+        
+        if not result:
+            result = {"score": 50, "label": "WAARSCHUWING", "issues": [], "open_points": []}
+        
+        # Save ValidationRun
+        run_id = str(uuid.uuid4())
+        now = datetime.now(timezone.utc).isoformat()
+        
+        validation_run = {
+            "id": run_id,
+            "project_id": request.project_id,
+            "step_key": request.step_key,
+            "run_type": "validate",
+            "score": result.get("score", 50),
+            "label": result.get("label", "WAARSCHUWING"),
+            "issues": result.get("issues", [])[:3],
+            "open_points": result.get("open_points", []),
+            "created_at": now
+        }
+        await db.validation_runs.insert_one(validation_run)
+        
+        # Update step status
+        await db.projects.update_one(
+            {"id": request.project_id},
+            {"$set": {f"step_statuses.{request.step_key}": result.get("label", "WAARSCHUWING")}}
+        )
+        
+        # Create OpenPoints from validation
+        for op in result.get("open_points", []):
+            existing = await db.open_points.find_one({
+                "project_id": request.project_id,
+                "title": op.get("title", "")
+            })
+            if not existing:
+                await db.open_points.insert_one({
+                    "id": op.get("id", f"OP-{str(uuid.uuid4())[:8]}"),
+                    "project_id": request.project_id,
+                    "step_key": request.step_key,
+                    "title": op.get("title", ""),
+                    "question": op.get("question", ""),
+                    "related_field_paths": op.get("related_field_paths", []),
+                    "severity": op.get("severity", "MEDIUM"),
+                    "status": "open",
+                    "resolution_text": None,
+                    "created_at": now,
+                    "updated_at": now
+                })
+        
+        # Log for audit
+        await db.ai_audit_log.insert_one({
+            "project_id": request.project_id,
+            "step_key": request.step_key,
+            "type": "validate",
+            "timestamp": now,
+            "user_id": user["id"],
+            "content_length": len(request.content),
+            "response_length": len(response),
+            "score": result.get("score", 50),
+            "label": result.get("label", "WAARSCHUWING")
+        })
+        
+        return ValidatorResponse(
+            step_key=request.step_key,
+            score=result.get("score", 50),
+            label=result.get("label", "WAARSCHUWING"),
+            issues=[ValidatorIssue(**i) for i in result.get("issues", [])[:3]],
+            open_points=[OpenPointItem(**op) for op in result.get("open_points", [])],
+            rewritten_candidate=result.get("rewritten_candidate")
         )
     except Exception as e:
         logger.error(f"AI Validate error: {e}")
         raise HTTPException(status_code=500, detail="AI Validator tijdelijk niet beschikbaar")
+
+# ============== OPEN POINTS ROUTES ==============
+
+@api_router.get("/open-points/{project_id}", response_model=List[OpenPointResponse])
+async def get_open_points(project_id: str, user: dict = Depends(get_current_user)):
+    project = await db.projects.find_one({"id": project_id, "tenant_id": user["tenant_id"]})
+    if not project:
+        raise HTTPException(status_code=404, detail="Project niet gevonden")
+    
+    points = await db.open_points.find({"project_id": project_id}, {"_id": 0}).to_list(100)
+    return [OpenPointResponse(**p) for p in points]
+
+@api_router.patch("/open-points/{point_id}", response_model=OpenPointResponse)
+async def update_open_point(point_id: str, update: OpenPointUpdate, user: dict = Depends(get_current_user)):
+    point = await db.open_points.find_one({"id": point_id})
+    if not point:
+        raise HTTPException(status_code=404, detail="Open punt niet gevonden")
+    
+    project = await db.projects.find_one({"id": point["project_id"], "tenant_id": user["tenant_id"]})
+    if not project:
+        raise HTTPException(status_code=403, detail="Geen toegang")
+    
+    # Validate: HIGH severity needs resolution_text for 'accepted'
+    if update.status == "accepted" and point["severity"] == "HIGH" and not update.resolution_text:
+        raise HTTPException(status_code=400, detail="HIGH severity punten vereisen een motivatie")
+    
+    now = datetime.now(timezone.utc).isoformat()
+    update_dict = {
+        "status": update.status,
+        "updated_at": now
+    }
+    if update.resolution_text:
+        update_dict["resolution_text"] = update.resolution_text
+    
+    result = await db.open_points.find_one_and_update(
+        {"id": point_id},
+        {"$set": update_dict},
+        return_document=True
+    )
+    result.pop("_id", None)
+    return OpenPointResponse(**result)
+
+# ============== VALIDATION RUNS ==============
+
+@api_router.get("/validation-runs/{project_id}", response_model=List[ValidationRunResponse])
+async def get_validation_runs(project_id: str, step_key: Optional[str] = None, user: dict = Depends(get_current_user)):
+    project = await db.projects.find_one({"id": project_id, "tenant_id": user["tenant_id"]})
+    if not project:
+        raise HTTPException(status_code=404, detail="Project niet gevonden")
+    
+    query = {"project_id": project_id}
+    if step_key:
+        query["step_key"] = step_key
+    
+    runs = await db.validation_runs.find(query, {"_id": 0}).sort("created_at", -1).to_list(50)
+    return [ValidationRunResponse(**r) for r in runs]
+
+# ============== EXPORT READINESS ==============
+
+@api_router.get("/export/{project_id}/readiness", response_model=ExportReadinessResponse)
+async def check_export_readiness(project_id: str, user: dict = Depends(get_current_user)):
+    project = await db.projects.find_one({"id": project_id, "tenant_id": user["tenant_id"]})
+    if not project:
+        raise HTTPException(status_code=404, detail="Project niet gevonden")
+    
+    step_statuses = project.get("step_statuses", {})
+    has_blokkade = "BLOKKADE" in step_statuses.values()
+    
+    open_points = await db.open_points.find({
+        "project_id": project_id,
+        "severity": "HIGH",
+        "status": "open"
+    }, {"_id": 0}).to_list(100)
+    
+    unresolved_high = len(open_points)
+    
+    warnings = []
+    if has_blokkade:
+        warnings.append("Er zijn stappen met BLOKKADE status. Los deze eerst op.")
+    if unresolved_high > 0:
+        warnings.append(f"Er zijn {unresolved_high} onopgeloste HIGH-priority open punten.")
+    
+    waarschuwingen = [k for k, v in step_statuses.items() if v == "WAARSCHUWING"]
+    if waarschuwingen:
+        warnings.append(f"Stappen met waarschuwingen: {', '.join(waarschuwingen)}")
+    
+    can_export = not has_blokkade and unresolved_high == 0
+    
+    return ExportReadinessResponse(
+        can_export=can_export,
+        has_blokkade=has_blokkade,
+        unresolved_high_open_points=unresolved_high,
+        warnings=warnings
+    )
+
+# ============== DOCUMENT GENERATION ==============
 
 @api_router.post("/ai/generate")
 async def ai_generate_document(request: GenerateDocumentRequest, user: dict = Depends(get_current_user)):
@@ -575,61 +881,69 @@ async def ai_generate_document(request: GenerateDocumentRequest, user: dict = De
     if not project:
         raise HTTPException(status_code=404, detail="Project niet gevonden")
     
-    # Gather all project data
     wizard_steps = await db.wizard_steps.find({"project_id": request.project_id}, {"_id": 0}).to_list(20)
     outcomes = await db.outcomes.find({"project_id": request.project_id}, {"_id": 0}).to_list(50)
     
     outcome_ids = [o["id"] for o in outcomes]
     strategic_goals = await db.strategic_goals.find({"outcome_id": {"$in": outcome_ids}}, {"_id": 0}).to_list(100)
+    open_points = await db.open_points.find({"project_id": request.project_id}, {"_id": 0}).to_list(100)
     
     system_message = """Je bent een beleidsdocument-generator voor Nederlandse gemeenten.
-Genereer op basis van de aangeleverde data:
-1. Een doelenboom (hiërarchisch overzicht)
-2. Een beleidsmatige samenvatting (notastijl, max 500 woorden)
-3. Een onduidelijkhedenlijst (open punten)
+Genereer op basis van de aangeleverde data een professioneel beleidsdocument.
 
-Regels:
-- Gebruik uitsluitend user-provided content
-- Als info ontbreekt: markeer als OPEN PUNT, vul niet aan
-- Geen cijfers, bronnen, wetten of feiten bedenken
+STRIKTE REGELS:
+- Gebruik ALLEEN user-provided content
+- Als info ontbreekt: markeer als "[NOG IN TE VULLEN]"
+- Geen cijfers, bronnen, wetten of feiten verzinnen
 
-Geef output als JSON met keys: goal_tree, executive_summary, open_points"""
+Geef output als JSON met:
+{
+  "executive_summary": "max 500 woorden managementsamenvatting",
+  "goal_tree": {
+    "ambitie": "...",
+    "outcomes": [
+      {
+        "statement": "...",
+        "strategic_goals": ["..."]
+      }
+    ]
+  },
+  "yearplan_matrix": [
+    {"outcome": "...", "strategic_goal": "...", "year_goal": "...", "intervention": "...", "indicator": "..."}
+  ],
+  "open_points": [
+    {"title": "...", "status": "...", "resolution": "..."}
+  ]
+}"""
 
     project_context = {
         "project": project,
         "wizard_data": {step["step_key"]: step["data"] for step in wizard_steps},
         "outcomes": outcomes,
-        "strategic_goals": strategic_goals
+        "strategic_goals": strategic_goals,
+        "open_points": open_points
     }
     
     try:
         chat = await get_llm_chat(system_message)
-        import json
         user_message = UserMessage(text=f"Genereer een beleidsdocument voor:\n\n{json.dumps(project_context, ensure_ascii=False, indent=2)}")
         response = await chat.send_message(user_message)
         
-        # Try to parse JSON
+        result = {}
         try:
             json_start = response.find('{')
             json_end = response.rfind('}') + 1
             if json_start != -1 and json_end > json_start:
                 result = json.loads(response[json_start:json_end])
-                return {
-                    "project_id": request.project_id,
-                    "goal_tree": result.get("goal_tree", {}),
-                    "executive_summary": result.get("executive_summary", ""),
-                    "open_points": result.get("open_points", []),
-                    "raw_data": project_context,
-                    "generated_at": datetime.now(timezone.utc).isoformat()
-                }
         except json.JSONDecodeError:
-            pass
+            result = {"executive_summary": response, "goal_tree": {}, "yearplan_matrix": [], "open_points": []}
         
         return {
             "project_id": request.project_id,
-            "goal_tree": {},
-            "executive_summary": response,
-            "open_points": ["Document generatie niet volledig gelukt"],
+            "goal_tree": result.get("goal_tree", {}),
+            "executive_summary": result.get("executive_summary", ""),
+            "yearplan_matrix": result.get("yearplan_matrix", []),
+            "open_points": result.get("open_points", []),
             "raw_data": project_context,
             "generated_at": datetime.now(timezone.utc).isoformat()
         }
@@ -637,7 +951,200 @@ Geef output als JSON met keys: goal_tree, executive_summary, open_points"""
         logger.error(f"AI Generate error: {e}")
         raise HTTPException(status_code=500, detail="Document generator tijdelijk niet beschikbaar")
 
-# ============== EXPORT ROUTES ==============
+# ============== PDF EXPORT ==============
+
+@api_router.get("/export/{project_id}/pdf")
+async def export_pdf(project_id: str, user: dict = Depends(get_current_user)):
+    project = await db.projects.find_one({"id": project_id, "tenant_id": user["tenant_id"]}, {"_id": 0})
+    if not project:
+        raise HTTPException(status_code=404, detail="Project niet gevonden")
+    
+    # Get all data
+    wizard_steps = await db.wizard_steps.find({"project_id": project_id}, {"_id": 0}).to_list(20)
+    outcomes = await db.outcomes.find({"project_id": project_id}, {"_id": 0}).to_list(50)
+    outcome_ids = [o["id"] for o in outcomes]
+    strategic_goals = await db.strategic_goals.find({"outcome_id": {"$in": outcome_ids}}, {"_id": 0}).to_list(100)
+    open_points = await db.open_points.find({"project_id": project_id}, {"_id": 0}).to_list(100)
+    
+    wizard_data = {step["step_key"]: step.get("data", {}) for step in wizard_steps}
+    
+    # Build HTML
+    html_content = f"""<!DOCTYPE html>
+<html lang="nl">
+<head>
+    <meta charset="UTF-8">
+    <title>{project['titel']}</title>
+    <style>
+        @page {{ margin: 2cm; @bottom-center {{ content: "Pagina " counter(page) " van " counter(pages); }} }}
+        body {{ font-family: 'Segoe UI', Arial, sans-serif; line-height: 1.6; color: #1e293b; }}
+        .title-page {{ text-align: center; padding-top: 200px; page-break-after: always; }}
+        .title-page h1 {{ font-size: 32px; color: #1e3a8a; margin-bottom: 20px; }}
+        .title-page .meta {{ color: #64748b; font-size: 14px; }}
+        h1 {{ color: #1e3a8a; border-bottom: 2px solid #1e3a8a; padding-bottom: 10px; }}
+        h2 {{ color: #1e3a8a; margin-top: 30px; }}
+        h3 {{ color: #334155; }}
+        .toc {{ page-break-after: always; }}
+        .toc ul {{ list-style: none; padding: 0; }}
+        .toc li {{ padding: 8px 0; border-bottom: 1px dotted #cbd5e1; }}
+        .chapter {{ page-break-before: always; }}
+        .chapter:first-of-type {{ page-break-before: avoid; }}
+        table {{ width: 100%; border-collapse: collapse; margin: 20px 0; }}
+        th, td {{ border: 1px solid #e2e8f0; padding: 12px; text-align: left; }}
+        th {{ background: #f1f5f9; color: #1e3a8a; }}
+        .goal-tree {{ background: #f8fafc; padding: 20px; border-radius: 8px; margin: 20px 0; }}
+        .goal-tree ul {{ padding-left: 20px; }}
+        .open-point {{ background: #fef3c7; padding: 10px; margin: 10px 0; border-left: 4px solid #f59e0b; }}
+        .open-point.resolved {{ background: #d1fae5; border-color: #059669; }}
+        .badge {{ display: inline-block; padding: 2px 8px; border-radius: 4px; font-size: 12px; }}
+        .badge-high {{ background: #fee2e2; color: #991b1b; }}
+        .badge-medium {{ background: #fef3c7; color: #92400e; }}
+        .badge-low {{ background: #e0f2fe; color: #075985; }}
+        footer {{ text-align: center; color: #64748b; font-size: 10px; margin-top: 40px; }}
+    </style>
+</head>
+<body>
+    <!-- Title Page -->
+    <div class="title-page">
+        <h1>{project['titel']}</h1>
+        <p class="meta">
+            <strong>Organisatie:</strong> {user['organization']}<br>
+            <strong>Domein:</strong> {project['domein']}<br>
+            <strong>Periode:</strong> {project['periode']}<br>
+            <strong>Datum:</strong> {datetime.now().strftime('%d %B %Y')}<br>
+            <strong>Document-ID:</strong> {project_id[:8]}
+        </p>
+    </div>
+    
+    <!-- Table of Contents -->
+    <div class="toc">
+        <h1>Inhoudsopgave</h1>
+        <ul>
+            <li>1. Managementsamenvatting</li>
+            <li>2. Context & Probleem</li>
+            <li>3. Ambitie</li>
+            <li>4. Outcomes</li>
+            <li>5. Doelenboom</li>
+            <li>6. Jaarplanmatrix</li>
+            <li>7. Open Punten & Besluiten</li>
+        </ul>
+    </div>
+    
+    <!-- Chapter 1: Executive Summary -->
+    <div class="chapter">
+        <h1>1. Managementsamenvatting</h1>
+        <p>Dit beleidsdocument beschrijft de doelenboom voor <strong>{project['titel']}</strong> 
+        binnen het domein {project['domein']} voor de periode {project['periode']}.</p>
+        <p><strong>Doelgroepen:</strong> {project['doelgroepen']}</p>
+        <p>De doelenboom bevat {len(outcomes)} outcome(s) en {len(strategic_goals)} strategische doelen.</p>
+    </div>
+    
+    <!-- Chapter 2: Context -->
+    <div class="chapter">
+        <h1>2. Context & Probleem</h1>
+        <h2>Probleemschets</h2>
+        <p>{project['probleemschets']}</p>
+        <h2>Doelgroepen</h2>
+        <p>{project['doelgroepen']}</p>
+    </div>
+    
+    <!-- Chapter 3: Ambitie -->
+    <div class="chapter">
+        <h1>3. Ambitie</h1>
+        <p>{wizard_data.get('ambitie', {}).get('tekst', '[Nog in te vullen]')}</p>
+    </div>
+    
+    <!-- Chapter 4: Outcomes -->
+    <div class="chapter">
+        <h1>4. Outcomes</h1>
+        {''.join([f'''
+        <div style="margin: 20px 0; padding: 15px; background: #f8fafc; border-radius: 8px;">
+            <h3>Outcome {i+1}</h3>
+            <p><strong>Statement:</strong> {o['statement']}</p>
+            <p><strong>Doelgroep:</strong> {o['doelgroep']} | <strong>Termijn:</strong> {o['termijn']}</p>
+        </div>
+        ''' for i, o in enumerate(outcomes)])}
+    </div>
+    
+    <!-- Chapter 5: Goal Tree -->
+    <div class="chapter">
+        <h1>5. Doelenboom</h1>
+        <div class="goal-tree">
+            <p><strong>Ambitie:</strong> {wizard_data.get('ambitie', {}).get('tekst', '[Nog in te vullen]')[:200]}...</p>
+            <ul>
+            {''.join([f'''
+                <li>
+                    <strong>Outcome {i+1}:</strong> {o['statement']}
+                    <ul>
+                    {''.join([f"<li>Strategisch doel: {g['statement']}</li>" for g in strategic_goals if g['outcome_id'] == o['id']])}
+                    </ul>
+                </li>
+            ''' for i, o in enumerate(outcomes)])}
+            </ul>
+        </div>
+    </div>
+    
+    <!-- Chapter 6: Year Plan Matrix -->
+    <div class="chapter">
+        <h1>6. Jaarplanmatrix</h1>
+        <table>
+            <thead>
+                <tr>
+                    <th>Outcome</th>
+                    <th>Strategisch Doel</th>
+                    <th>Status</th>
+                </tr>
+            </thead>
+            <tbody>
+            {''.join([f'''
+                <tr>
+                    <td>{o['statement'][:50]}...</td>
+                    <td>{'<br>'.join([g['statement'][:40]+'...' for g in strategic_goals if g['outcome_id'] == o['id']])}</td>
+                    <td>In uitvoering</td>
+                </tr>
+            ''' for o in outcomes])}
+            </tbody>
+        </table>
+    </div>
+    
+    <!-- Chapter 7: Open Points -->
+    <div class="chapter">
+        <h1>7. Open Punten & Besluiten</h1>
+        {''.join([f'''
+        <div class="open-point {'resolved' if p['status'] != 'open' else ''}">
+            <strong>{p['title']}</strong>
+            <span class="badge badge-{p['severity'].lower()}">{p['severity']}</span>
+            <p>{p['question']}</p>
+            <p><strong>Status:</strong> {p['status']}</p>
+            {f"<p><strong>Besluit:</strong> {p.get('resolution_text', '')}</p>" if p.get('resolution_text') else ''}
+        </div>
+        ''' for p in open_points]) if open_points else '<p>Geen open punten.</p>'}
+    </div>
+    
+    <footer>
+        <p>Gegenereerd door Policy Goal-Tree Wizard | {datetime.now().strftime('%d-%m-%Y %H:%M')}</p>
+    </footer>
+</body>
+</html>"""
+    
+    # Generate PDF using WeasyPrint
+    try:
+        from weasyprint import HTML
+        pdf_buffer = io.BytesIO()
+        HTML(string=html_content).write_pdf(pdf_buffer)
+        pdf_buffer.seek(0)
+        
+        filename = f"{project['titel'].replace(' ', '_')}_beleidsdocument.pdf"
+        
+        return StreamingResponse(
+            pdf_buffer,
+            media_type="application/pdf",
+            headers={"Content-Disposition": f"attachment; filename={filename}"}
+        )
+    except Exception as e:
+        logger.error(f"PDF generation error: {e}")
+        raise HTTPException(status_code=500, detail="PDF generatie mislukt")
+
+# ============== JSON EXPORT ==============
 
 @api_router.get("/export/{project_id}/json")
 async def export_json(project_id: str, user: dict = Depends(get_current_user)):
@@ -649,21 +1156,31 @@ async def export_json(project_id: str, user: dict = Depends(get_current_user)):
     outcomes = await db.outcomes.find({"project_id": project_id}, {"_id": 0}).to_list(50)
     outcome_ids = [o["id"] for o in outcomes]
     strategic_goals = await db.strategic_goals.find({"outcome_id": {"$in": outcome_ids}}, {"_id": 0}).to_list(100)
+    open_points = await db.open_points.find({"project_id": project_id}, {"_id": 0}).to_list(100)
+    validation_runs = await db.validation_runs.find({"project_id": project_id}, {"_id": 0}).sort("created_at", -1).to_list(20)
     
     return {
-        "export_version": "1.0",
+        "export_version": "2.0",
         "exported_at": datetime.now(timezone.utc).isoformat(),
         "project": project,
-        "wizard_data": {step["step_key"]: step["data"] for step in wizard_steps},
+        "wizard_data": {step["step_key"]: step.get("data", {}) for step in wizard_steps},
         "outcomes": outcomes,
-        "strategic_goals": strategic_goals
+        "strategic_goals": strategic_goals,
+        "open_points": open_points,
+        "validation_history": validation_runs
     }
+
+# ============== STEP HINTS ==============
+
+@api_router.get("/wizard/hints")
+async def get_step_hints():
+    return STEP_HINTS
 
 # ============== HEALTH CHECK ==============
 
 @api_router.get("/")
 async def root():
-    return {"message": "Policy Goal-Tree Wizard API", "version": "1.0.0"}
+    return {"message": "Policy Goal-Tree Wizard API", "version": "2.0.0"}
 
 @api_router.get("/health")
 async def health():
