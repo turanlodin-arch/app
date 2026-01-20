@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
-Policy Goal-Tree Wizard V2 - Backend API Testing
-Tests all endpoints with Dutch language interface and AI functionality
+Policy Goal-Tree Wizard V3 - Backend API Testing
+Tests all endpoints including new V3 features: Steps E-H (Mechanisms, Year Goals, Interventions, Indicators)
 """
 
 import requests
