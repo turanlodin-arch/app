@@ -121,6 +121,74 @@ class StrategicGoalResponse(BaseModel):
     ai_notes: Optional[str] = None
     created_at: str
 
+# Step E: Mechanisms
+class MechanismCreate(BaseModel):
+    strategic_goal_id: str
+    statement: str
+    assumptions: Optional[str] = None
+    risks: Optional[str] = None
+
+class MechanismResponse(BaseModel):
+    id: str
+    strategic_goal_id: str
+    statement: str
+    assumptions: Optional[str] = None
+    risks: Optional[str] = None
+    created_at: str
+
+# Step F: Year Goals
+class YearGoalCreate(BaseModel):
+    strategic_goal_id: str
+    statement: str
+    year: int
+
+class YearGoalResponse(BaseModel):
+    id: str
+    strategic_goal_id: str
+    statement: str
+    year: int
+    score: Optional[int] = None
+    ai_notes: Optional[str] = None
+    created_at: str
+
+# Step G: Interventions
+class InterventionCreate(BaseModel):
+    year_goal_id: str
+    statement: str
+    owner: Optional[str] = None
+    timeline: Optional[str] = None
+    budget_tag: Optional[str] = None
+
+class InterventionResponse(BaseModel):
+    id: str
+    year_goal_id: str
+    statement: str
+    owner: Optional[str] = None
+    timeline: Optional[str] = None
+    budget_tag: Optional[str] = None
+    created_at: str
+
+# Step H: Indicators
+class IndicatorCreate(BaseModel):
+    year_goal_id: str
+    indicator_type: Literal["outcome", "output", "financial"]
+    definition: str
+    unit: Optional[str] = None
+    source: Optional[str] = None
+    frequency: Optional[str] = None
+    owner: Optional[str] = None
+
+class IndicatorResponse(BaseModel):
+    id: str
+    year_goal_id: str
+    indicator_type: str
+    definition: str
+    unit: Optional[str] = None
+    source: Optional[str] = None
+    frequency: Optional[str] = None
+    owner: Optional[str] = None
+    created_at: str
+
 class WizardStepSave(BaseModel):
     project_id: str
     step_key: str
