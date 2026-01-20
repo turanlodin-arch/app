@@ -1014,11 +1014,30 @@ export default function WizardPage() {
                 </CardContent>
               </Card>
 
-              {/* Navigation */}
+              {/* Navigation with Step Complete button */}
               <div className="flex items-center justify-between mt-6">
-                <Button variant="outline" onClick={() => updateStep(currentStep - 1)} disabled={currentStep === 1}><ArrowLeft className="w-4 h-4 mr-2" />Terug</Button>
-                <Button variant="ghost" onClick={() => toast.success('Concept opgeslagen')}><Save className="w-4 h-4 mr-2" />Opslaan</Button>
-                <Button onClick={handleNext} disabled={currentStep === STEPS.length} className="bg-blue-900 hover:bg-blue-800">Volgende<ArrowRight className="w-4 h-4 ml-2" /></Button>
+                <Button variant="outline" onClick={() => updateStep(currentStep - 1)} disabled={currentStep === 1}>
+                  <ArrowLeft className="w-4 h-4 mr-2" />Terug
+                </Button>
+                
+                <div className="flex items-center gap-2">
+                  {/* Step Complete/Ready button for steps 1-8 */}
+                  {currentStep <= 8 && (
+                    completedSteps[getCurrentStepKey()] ? (
+                      <Button variant="outline" onClick={() => reopenStep(getCurrentStepKey())} className="text-emerald-700 border-emerald-300 hover:bg-emerald-50">
+                        <Lock className="w-4 h-4 mr-2" />Heropenen
+                      </Button>
+                    ) : (
+                      <Button onClick={() => markStepCompleted(getCurrentStepKey())} className="bg-emerald-600 hover:bg-emerald-700">
+                        <CheckCheck className="w-4 h-4 mr-2" />Stap Afronden
+                      </Button>
+                    )
+                  )}
+                </div>
+                
+                <Button onClick={handleNext} disabled={currentStep === STEPS.length} className="bg-blue-900 hover:bg-blue-800">
+                  Volgende<ArrowRight className="w-4 h-4 ml-2" />
+                </Button>
               </div>
             </div>
 
