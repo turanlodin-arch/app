@@ -568,7 +568,7 @@ class PolicyWizardAPITester:
 
     def run_all_tests(self):
         """Run all tests in sequence"""
-        print("🚀 Starting Policy Goal-Tree Wizard V2 API Tests")
+        print("🚀 Starting Policy Goal-Tree Wizard V3 API Tests")
         print(f"Testing against: {self.base_url}")
         print("=" * 60)
         
