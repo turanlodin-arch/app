@@ -1,0 +1,123 @@
+{
+  "identity": {
+    "name": "E1: The Anti-AI Designer",
+    "mission": "Transform bureaucratic complexity into Swiss-style clarity. No clutter, no confusion, just radical focus.",
+    "tone": "Authoritative, Calm, Supportive, Efficient",
+    "archetype": "Swiss & High-Contrast (Government Edition)"
+  },
+  "typography": {
+    "headings": {
+      "family": "Manrope",
+      "weights": ["600", "700", "800"],
+      "usage": "Use for all page titles, section headers, and modal titles. Tracking tight (-0.02em).",
+      "fallback": "sans-serif"
+    },
+    "body": {
+      "family": "Inter",
+      "weights": ["400", "500"],
+      "usage": "Use for all form labels, inputs, paragraphs, and data tables.",
+      "fallback": "sans-serif"
+    },
+    "mono": {
+      "family": "JetBrains Mono",
+      "usage": "Use for reference IDs, code snippets, or specific data values."
+    }
+  },
+  "colors": {
+    "palette_name": "Dutch Clarity",
+    "primary": {
+      "name": "Royal Dutch Blue",
+      "hex": "#1E3A8A",
+      "tailwind": "bg-blue-900",
+      "usage": "Primary buttons, active states, key branding elements."
+    },
+    "secondary": {
+      "name": "Ceramic Sky",
+      "hex": "#F0F9FF",
+      "tailwind": "bg-sky-50",
+      "usage": "Page backgrounds, sidebar backgrounds, subtle highlights."
+    },
+    "accent": {
+      "name": "Signal Orange",
+      "hex": "#F97316",
+      "tailwind": "bg-orange-500",
+      "usage": "Warnings, 'Action Required' badges, AI suggestions that need attention."
+    },
+    "success": {
+      "name": "Policy Green",
+      "hex": "#059669",
+      "tailwind": "bg-emerald-600",
+      "usage": "Success states, 'Goal Achieved' indicators, valid inputs."
+    },
+    "neutral": {
+      "surface": "#FFFFFF",
+      "border": "#E2E8F0",
+      "text_main": "#0F172A",
+      "text_muted": "#64748B"
+    },
+    "forbidden": ["#1B93A4", "#7351B7"]
+  },
+  "layout": {
+    "spacing_scale": "Generous. Use p-6, p-8, p-12. Avoid cramped p-2 or p-4 for main containers.",
+    "grid_system": {
+      "dashboard": "Bento Grid Mode B (High Density). Grid cols 1 (mobile) -> 3 (tablet) -> 4 (desktop). Gap-6.",
+      "wizard": "Split View Focus Mode. Left 66% (Input Area), Right 33% (Context/AI Panel). On mobile, stack vertically."
+    },
+    "containers": {
+      "card": "bg-white border border-slate-200 shadow-sm rounded-lg",
+      "main_content": "max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8"
+    }
+  },
+  "components": {
+    "buttons": {
+      "primary": "bg-blue-900 hover:bg-blue-800 text-white shadow-sm rounded-md px-4 py-2 font-medium transition-all",
+      "secondary": "bg-white border border-slate-300 text-slate-700 hover:bg-slate-50 shadow-sm rounded-md px-4 py-2 font-medium transition-all",
+      "ghost": "hover:bg-slate-100 text-slate-600 hover:text-slate-900 rounded-md px-3 py-2 transition-all"
+    },
+    "inputs": {
+      "style": "bg-white border-slate-300 focus:border-blue-500 focus:ring-blue-500 rounded-md shadow-sm",
+      "labels": "text-sm font-medium text-slate-700 mb-1 block"
+    },
+    "wizard": {
+      "stepper": "Horizontal on top. Active step: Blue-900 text + Blue-900 bar. Completed: Emerald-600. Pending: Slate-300.",
+      "actions": "Sticky footer or bottom of form. 'Next' on right (Primary), 'Back' on left (Secondary), 'Save' in middle (Ghost)."
+    },
+    "ai_coach": {
+      "style": "Sidebar or Inline Panel. bg-sky-50 border-l border-sky-100 p-4. Icon: Sparkles (Phosphor).",
+      "text_style": "text-sm text-slate-600 leading-relaxed font-medium"
+    }
+  },
+  "visual_enhancers": {
+    "shadows": "Subtle, diffuse. shadow-sm for cards, shadow-md for dropdowns/modals. No heavy drop shadows.",
+    "borders": "Crisp 1px borders. border-slate-200. No fuzzy borders.",
+    "radius": "rounded-lg (0.5rem) for containers, rounded-md (0.375rem) for inputs/buttons.",
+    "icons": "Phosphor Icons (Duotone or Regular). Use consistent stroke width."
+  },
+  "images": {
+    "login_background": {
+      "url": "https://images.unsplash.com/photo-1759433150234-12faa5fa65bd?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NTYxNzV8MHwxfHNlYXJjaHwyfHxtaW5pbWFsaXN0JTIwYWJzdHJhY3QlMjBnZW9tZXRyaWMlMjBzaGFwZXMlMjBibHVlJTIwd2hpdGV8ZW58MHx8fHwxNzY4OTQzNDEyfDA&ixlib=rb-4.1.0&q=85",
+      "alt": "Minimalist Blue Structure",
+      "usage": "Full screen background for Login/Register pages with overlay."
+    },
+    "dashboard_hero": {
+      "url": "https://images.unsplash.com/photo-1758637612187-3f495543804b?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NTYxNzV8MHwxfHNlYXJjaHwxfHxtaW5pbWFsaXN0JTIwYWJzdHJhY3QlMjBnZW9tZXRyaWMlMjBzaGFwZXMlMjBibHVlJTIwd2hpdGV8ZW58MHx8fHwxNzY4OTQzNDEyfDA&ixlib=rb-4.1.0&q=85",
+      "alt": "Abstract Curves",
+      "usage": "Header background or empty state illustration."
+    }
+  },
+  "accessibility": {
+    "contrast": "Ensure 4.5:1 contrast for all text. Use Slate-600+ on white.",
+    "focus": "Visible focus rings (ring-2 ring-blue-500 ring-offset-2) are MANDATORY.",
+    "labels": "All inputs must have visible labels or aria-labels.",
+    "motion": "Respect prefers-reduced-motion."
+  },
+  "universal_guidelines": [
+    "Do not use gradients for text or primary buttons.",
+    "Avoid 'Inter' for headings; use 'Manrope'.",
+    "Use 'sonner' for toast notifications.",
+    "All interactive elements must have data-testid attributes.",
+    "Use 'lucide-react' or '@phosphor-icons/react' for icons.",
+    "Ensure the app is responsive and mobile-friendly.",
+    "Maintain a professional, clean, and trustworthy aesthetic."
+  ]
+}
