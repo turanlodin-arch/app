@@ -531,6 +531,26 @@ class PolicyWizardAPITester:
         """Clean up test data"""
         print("\n🧹 Cleaning up test data...")
         
+        # Delete indicator
+        if hasattr(self, 'indicator_id') and self.indicator_id:
+            success, status, data = self.make_request('DELETE', f'indicators/{self.indicator_id}', expected_status=200)
+            self.log_test("Delete indicator", success, "", 200, status)
+        
+        # Delete intervention
+        if hasattr(self, 'intervention_id') and self.intervention_id:
+            success, status, data = self.make_request('DELETE', f'interventions/{self.intervention_id}', expected_status=200)
+            self.log_test("Delete intervention", success, "", 200, status)
+        
+        # Delete year goal
+        if hasattr(self, 'year_goal_id') and self.year_goal_id:
+            success, status, data = self.make_request('DELETE', f'year-goals/{self.year_goal_id}', expected_status=200)
+            self.log_test("Delete year goal", success, "", 200, status)
+        
+        # Delete mechanism
+        if hasattr(self, 'mechanism_id') and self.mechanism_id:
+            success, status, data = self.make_request('DELETE', f'mechanisms/{self.mechanism_id}', expected_status=200)
+            self.log_test("Delete mechanism", success, "", 200, status)
+        
         # Delete strategic goal
         if self.strategic_goal_id:
             success, status, data = self.make_request('DELETE', f'strategic-goals/{self.strategic_goal_id}', expected_status=200)
