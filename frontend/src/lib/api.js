@@ -52,6 +52,7 @@ export const wizardAPI = {
   save: (data) => api.post('/wizard/save', data),
   getData: (projectId) => api.get(`/wizard/${projectId}`),
   updateStep: (projectId, stepNumber) => api.patch(`/wizard/${projectId}/step/${stepNumber}`),
+  getHints: () => api.get('/wizard/hints'),
 };
 
 // Outcomes API
@@ -68,16 +69,32 @@ export const strategicGoalsAPI = {
   delete: (id) => api.delete(`/strategic-goals/${id}`),
 };
 
-// AI API
+// AI API v2
 export const aiAPI = {
   coach: (data) => api.post('/ai/coach', data),
   validate: (data) => api.post('/ai/validate', data),
   generate: (projectId) => api.post('/ai/generate', { project_id: projectId }),
 };
 
+// Open Points API
+export const openPointsAPI = {
+  getByProject: (projectId) => api.get(`/open-points/${projectId}`),
+  update: (pointId, data) => api.patch(`/open-points/${pointId}`, data),
+};
+
+// Validation Runs API
+export const validationRunsAPI = {
+  getByProject: (projectId, stepKey) => {
+    const params = stepKey ? `?step_key=${stepKey}` : '';
+    return api.get(`/validation-runs/${projectId}${params}`);
+  },
+};
+
 // Export API
 export const exportAPI = {
   json: (projectId) => api.get(`/export/${projectId}/json`),
+  pdf: (projectId) => api.get(`/export/${projectId}/pdf`, { responseType: 'blob' }),
+  checkReadiness: (projectId) => api.get(`/export/${projectId}/readiness`),
 };
 
 export default api;
