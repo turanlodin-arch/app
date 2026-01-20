@@ -860,13 +860,6 @@ STEP_HINTS = {
     "G": {"name": "Interventies", "hint": "Activiteiten gekoppeld aan jaardoelen. Wie, wat, wanneer."},
     "H": {"name": "Indicatoren", "hint": "Minimaal 1 outcome-indicator per jaardoel. Definieer eenheid, bron, frequentie."}
 }
-    "C": {"name": "Outcomes", "hint": "Template: Voor [doelgroep] is [situatie] binnen [termijn] [meetbaar anders]."},
-    "D": {"name": "Strategische Doelen", "hint": "Max 5-7 doelen per outcome, hiërarchisch correct."},
-    "E": {"name": "Mechanismen", "hint": "Verklaar waarom de strategie werkt (causaliteit)."},
-    "F": {"name": "Jaardoelen", "hint": "Concrete, meetbare doelen voor 1 jaar."},
-    "G": {"name": "Interventies", "hint": "Activiteiten gekoppeld aan jaardoelen."},
-    "H": {"name": "Indicatoren", "hint": "Minimaal 1 outcome-indicator per jaardoel."}
-}
 
 COACH_SYSTEM_PROMPT = """Je bent een ervaren beleidscoach voor Nederlandse gemeenten. 
 Je taak is om constructieve begeleiding te geven zonder te blokkeren.
