@@ -925,31 +925,51 @@ export default function WizardPage() {
                   {/* Step J: Open Points - NOW STEP 9 */}
                   {currentStep === 9 && (
                     <div className="space-y-4">
-                      {openPoints.length === 0 ? (
-                        <div className="text-center py-8"><CheckCircle2 className="w-12 h-12 mx-auto mb-2 text-emerald-500" /><p className="text-lg font-medium">Geen open punten</p><p className="text-sm text-slate-500">Alle vraagstukken zijn opgelost. U kunt doorgaan naar Genereren.</p></div>
-                      ) : openPoints.map((point) => (
-                        <Card key={point.id} className={cn(point.status === 'open' ? 'border-orange-200 bg-orange-50/50' : 'border-emerald-200 bg-emerald-50/50')}>
-                          <CardContent className="p-4">
-                            <div className="flex items-center gap-2 mb-2">
-                              <Badge variant="outline" className={cn(point.severity === 'HIGH' && 'bg-red-100 text-red-700', point.severity === 'MEDIUM' && 'bg-orange-100 text-orange-700', point.severity === 'LOW' && 'bg-blue-100 text-blue-700')}>{point.severity}</Badge>
-                              <Badge variant="outline">{point.step_key}</Badge>
-                              <Badge variant="outline" className={cn(point.status === 'open' && 'bg-orange-100', point.status !== 'open' && 'bg-emerald-100')}>{point.status}</Badge>
-                            </div>
-                            <p className="font-medium">{point.title}</p>
-                            <p className="text-sm text-slate-600 mt-1">{point.question}</p>
-                            {point.status === 'open' && (
-                              <div className="mt-4 space-y-2">
-                                <Textarea placeholder={point.severity === 'HIGH' ? "Verplicht: motivatie..." : "Optioneel: toelichting..."} id={`res-${point.id}`} rows={2} />
-                                <div className="flex gap-2">
-                                  <Button size="sm" onClick={() => updateOpenPoint(point.id, 'resolved', document.getElementById(`res-${point.id}`)?.value)} className="bg-emerald-600 hover:bg-emerald-700"><Check className="w-4 h-4 mr-1" />Oplossen</Button>
-                                  <Button size="sm" variant="outline" onClick={() => updateOpenPoint(point.id, 'accepted', document.getElementById(`res-${point.id}`)?.value)}>Accepteren</Button>
+                      {/* Show only OPEN points - resolved/accepted are hidden */}
+                      {openPoints.filter(p => p.status === 'open').length === 0 ? (
+                        <div className="text-center py-8">
+                          <CheckCircle2 className="w-12 h-12 mx-auto mb-2 text-emerald-500" />
+                          <p className="text-lg font-medium">Alle open punten zijn afgehandeld</p>
+                          <p className="text-sm text-slate-500 mb-4">U kunt doorgaan naar de laatste stap: Genereren.</p>
+                          <Button onClick={() => updateStep(10)} className="bg-blue-900 hover:bg-blue-800">
+                            <Sparkles className="w-4 h-4 mr-2" />Naar Genereren
+                          </Button>
+                        </div>
+                      ) : (
+                        <>
+                          <div className="flex items-center justify-between mb-2">
+                            <p className="text-sm text-slate-600">
+                              {openPoints.filter(p => p.status === 'open').length} open punt(en) nog te verwerken
+                            </p>
+                            <Badge variant="outline" className="bg-emerald-50 text-emerald-700">
+                              {openPoints.filter(p => p.status !== 'open').length} afgehandeld
+                            </Badge>
+                          </div>
+                          {openPoints.filter(p => p.status === 'open').map((point) => (
+                            <Card key={point.id} className="border-orange-200 bg-orange-50/50 animate-fade-in">
+                              <CardContent className="p-4">
+                                <div className="flex items-center gap-2 mb-2">
+                                  <Badge variant="outline" className={cn(point.severity === 'HIGH' && 'bg-red-100 text-red-700', point.severity === 'MEDIUM' && 'bg-orange-100 text-orange-700', point.severity === 'LOW' && 'bg-blue-100 text-blue-700')}>{point.severity}</Badge>
+                                  <Badge variant="outline">{point.step_key}</Badge>
                                 </div>
-                              </div>
-                            )}
-                            {point.resolution_text && <div className="mt-3 p-2 bg-white rounded border"><p className="text-xs text-slate-500">Besluit:</p><p className="text-sm">{point.resolution_text}</p></div>}
-                          </CardContent>
-                        </Card>
-                      ))}
+                                <p className="font-medium">{point.title}</p>
+                                <p className="text-sm text-slate-600 mt-1">{point.question}</p>
+                                <div className="mt-4 space-y-2">
+                                  <Textarea placeholder={point.severity === 'HIGH' ? "Verplicht: geef een motivatie..." : "Optioneel: voeg een toelichting toe..."} id={`res-${point.id}`} rows={2} />
+                                  <div className="flex gap-2">
+                                    <Button size="sm" onClick={() => updateOpenPoint(point.id, 'resolved', document.getElementById(`res-${point.id}`)?.value)} className="bg-emerald-600 hover:bg-emerald-700">
+                                      <Check className="w-4 h-4 mr-1" />Oplossen
+                                    </Button>
+                                    <Button size="sm" variant="outline" onClick={() => updateOpenPoint(point.id, 'accepted', document.getElementById(`res-${point.id}`)?.value)}>
+                                      Bewust accepteren
+                                    </Button>
+                                  </div>
+                                </div>
+                              </CardContent>
+                            </Card>
+                          ))}
+                        </>
+                      )}
                     </div>
                   )}
 
