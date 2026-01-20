@@ -981,32 +981,174 @@ export default function WizardPage() {
                     </div>
                     <Tabs value={activeAITab} onValueChange={setActiveAITab}>
                       <TabsList className="w-full"><TabsTrigger value="coach" className="flex-1">Coach</TabsTrigger><TabsTrigger value="validation" className="flex-1">Validatie</TabsTrigger></TabsList>
+                      
+                      {/* COACH TAB */}
                       <TabsContent value="coach" className="mt-4">
-                        <ScrollArea className="h-[300px]">
+                        <ScrollArea className="h-[400px] pr-2">
                           {aiLoading && activeAITab === 'coach' ? <Skeleton className="h-20 w-full" /> : coachFeedback ? (
                             <div className="space-y-4">
-                              <div className="ai-panel"><p className="text-sm font-medium mb-2">Samenvatting:</p><p className="text-sm">{coachFeedback.summary}</p></div>
-                              {coachFeedback.feedback?.length > 0 && <div><p className="text-sm font-medium mb-2">Feedback:</p><ul className="space-y-1">{coachFeedback.feedback.map((f, i) => <li key={i} className="text-sm">• {f}</li>)}</ul></div>}
-                              {coachFeedback.rewrite_suggestions?.length > 0 && coachFeedback.rewrite_suggestions.map((s, i) => (
-                                <div key={i} className="p-3 bg-emerald-50 rounded-lg"><p className="text-sm mb-2">{s.suggested_text}</p><Button size="sm" variant="outline" onClick={() => applyRewrite(s)}><Wand2 className="w-3 h-3 mr-1" />Toepassen</Button></div>
-                              ))}
-                              <Button variant="ghost" size="sm" onClick={() => setCoachFeedback(null)} className="w-full"><RefreshCw className="w-4 h-4 mr-2" />Wissen</Button>
+                              {/* Samenvatting */}
+                              <div className="ai-panel">
+                                <p className="text-sm font-medium mb-2">Samenvatting:</p>
+                                <p className="text-sm text-slate-700">{coachFeedback.summary}</p>
+                              </div>
+                              
+                              {/* Feedback bullets */}
+                              {coachFeedback.feedback?.length > 0 && (
+                                <div>
+                                  <p className="text-sm font-medium mb-2">Feedback:</p>
+                                  <ul className="space-y-2">
+                                    {coachFeedback.feedback.map((f, i) => (
+                                      <li key={i} className="text-sm p-2 bg-slate-50 rounded flex items-start gap-2">
+                                        <span className="text-blue-900 mt-0.5">•</span>
+                                        <span className="flex-1">{f}</span>
+                                      </li>
+                                    ))}
+                                  </ul>
+                                </div>
+                              )}
+                              
+                              {/* Suggesties - Kopieerbaar/Toepasbaar */}
+                              {coachFeedback.rewrite_suggestions?.length > 0 && (
+                                <div>
+                                  <p className="text-sm font-medium mb-2">Suggesties:</p>
+                                  {coachFeedback.rewrite_suggestions.map((s, i) => (
+                                    <div key={i} className="p-3 bg-emerald-50 border border-emerald-200 rounded-lg mb-2">
+                                      <p className="text-sm text-slate-700 mb-3 select-all cursor-text">{s.suggested_text}</p>
+                                      <div className="flex gap-2">
+                                        <Button size="sm" variant="outline" onClick={() => applyRewrite(s)} className="text-emerald-700 border-emerald-300 hover:bg-emerald-100">
+                                          <Wand2 className="w-3 h-3 mr-1" />Toepassen
+                                        </Button>
+                                        <Button size="sm" variant="ghost" onClick={() => {navigator.clipboard.writeText(s.suggested_text); toast.success('Gekopieerd!')}} className="text-slate-600">
+                                          <FileText className="w-3 h-3 mr-1" />Kopiëren
+                                        </Button>
+                                      </div>
+                                    </div>
+                                  ))}
+                                </div>
+                              )}
+                              
+                              {/* Open vragen sectie */}
+                              {validation?.open_points?.length > 0 && (
+                                <div className="border-t pt-4 mt-4">
+                                  <p className="text-sm font-medium mb-2 flex items-center gap-2">
+                                    <AlertCircle className="w-4 h-4 text-orange-500" />
+                                    Open Vragen ({validation.open_points.length})
+                                  </p>
+                                  {validation.open_points.map((op, i) => (
+                                    <div key={i} className="p-3 bg-orange-50 border border-orange-200 rounded-lg mb-2">
+                                      <p className="text-sm font-medium text-orange-800">{op.title}</p>
+                                      <p className="text-sm text-slate-600 mt-1">{op.question}</p>
+                                      <Badge variant="outline" className={cn("mt-2 text-xs", op.severity === 'HIGH' && 'bg-red-100 text-red-700', op.severity === 'MEDIUM' && 'bg-orange-100 text-orange-700', op.severity === 'LOW' && 'bg-blue-100 text-blue-700')}>{op.severity}</Badge>
+                                    </div>
+                                  ))}
+                                </div>
+                              )}
+                              
+                              <Button variant="ghost" size="sm" onClick={() => setCoachFeedback(null)} className="w-full mt-2">
+                                <RefreshCw className="w-4 h-4 mr-2" />Wissen
+                              </Button>
                             </div>
-                          ) : <div className="text-center text-slate-500 py-8"><Wand2 className="w-8 h-8 mx-auto mb-3 text-slate-300" /><p className="text-sm">Klik op "Coach" voor begeleiding</p></div>}
+                          ) : (
+                            <div className="text-center text-slate-500 py-8">
+                              <Wand2 className="w-8 h-8 mx-auto mb-3 text-slate-300" />
+                              <p className="text-sm">Klik op "Coach" voor begeleiding en suggesties</p>
+                            </div>
+                          )}
                         </ScrollArea>
                       </TabsContent>
+                      
+                      {/* VALIDATION TAB */}
                       <TabsContent value="validation" className="mt-4">
-                        <ScrollArea className="h-[300px]">
+                        <ScrollArea className="h-[400px] pr-2">
                           {aiLoading && activeAITab === 'validation' ? <Skeleton className="h-20 w-full" /> : validation ? (
                             <div className="space-y-4">
+                              {/* Score & Label */}
                               <div className={cn("p-3 rounded-lg border", getValidationLabelColor(validation.label))}>
-                                <div className="flex items-center gap-2">{validation.label === 'OK' && <Check className="w-5 h-5" />}{validation.label === 'WAARSCHUWING' && <AlertTriangle className="w-5 h-5" />}{validation.label === 'BLOKKADE' && <XCircle className="w-5 h-5" />}<span className="font-semibold">{validation.label}</span><Badge variant="outline" className="ml-auto">Score: {validation.score}</Badge></div>
+                                <div className="flex items-center gap-2">
+                                  {validation.label === 'OK' && <Check className="w-5 h-5" />}
+                                  {validation.label === 'WAARSCHUWING' && <AlertTriangle className="w-5 h-5" />}
+                                  {validation.label === 'BLOKKADE' && <XCircle className="w-5 h-5" />}
+                                  <span className="font-semibold">{validation.label}</span>
+                                  <Badge variant="outline" className="ml-auto">Score: {validation.score}</Badge>
+                                </div>
                               </div>
-                              {validation.issues?.length > 0 && <div className="space-y-2">{validation.issues.map((issue, i) => <div key={i} className="p-2 bg-slate-50 rounded text-sm"><Badge variant="outline" className="text-xs mr-1">{issue.type}</Badge><Badge variant="outline" className={cn("text-xs", issue.severity === 'HIGH' && 'bg-red-50', issue.severity === 'MEDIUM' && 'bg-orange-50')}>{issue.severity}</Badge><p className="mt-1">{issue.message}</p></div>)}</div>}
-                              {validation.open_points?.length > 0 && <div className="p-3 bg-orange-50 rounded-lg"><p className="text-sm font-medium text-orange-700 mb-1">Nieuw: {validation.open_points.length} open punt(en)</p></div>}
-                              <Button variant="ghost" size="sm" onClick={() => setValidation(null)} className="w-full"><RefreshCw className="w-4 h-4 mr-2" />Wissen</Button>
+                              
+                              {/* Issues met fix suggesties */}
+                              {validation.issues?.length > 0 && (
+                                <div>
+                                  <p className="text-sm font-medium mb-2">Aandachtspunten:</p>
+                                  <div className="space-y-2">
+                                    {validation.issues.map((issue, i) => (
+                                      <div key={i} className="p-3 bg-slate-50 rounded-lg">
+                                        <div className="flex items-center gap-2 mb-2">
+                                          <Badge variant="outline" className="text-xs">{issue.type}</Badge>
+                                          <Badge variant="outline" className={cn("text-xs", issue.severity === 'HIGH' && 'bg-red-50 text-red-700', issue.severity === 'MEDIUM' && 'bg-orange-50 text-orange-700', issue.severity === 'LOW' && 'bg-blue-50 text-blue-700')}>{issue.severity}</Badge>
+                                        </div>
+                                        <p className="text-sm text-slate-700">{issue.message}</p>
+                                        {issue.fix_suggestion && (
+                                          <div className="mt-2 p-2 bg-white border rounded text-xs">
+                                            <p className="text-slate-500 mb-1">Suggestie:</p>
+                                            <p className="text-slate-700 select-all cursor-text">{issue.fix_suggestion}</p>
+                                            <Button size="sm" variant="ghost" onClick={() => {navigator.clipboard.writeText(issue.fix_suggestion); toast.success('Gekopieerd!')}} className="mt-1 h-6 text-xs">
+                                              <FileText className="w-3 h-3 mr-1" />Kopiëren
+                                            </Button>
+                                          </div>
+                                        )}
+                                      </div>
+                                    ))}
+                                  </div>
+                                </div>
+                              )}
+                              
+                              {/* Open Vragen */}
+                              {validation.open_points?.length > 0 && (
+                                <div>
+                                  <p className="text-sm font-medium mb-2 flex items-center gap-2">
+                                    <AlertCircle className="w-4 h-4 text-orange-500" />
+                                    Open Vragen ({validation.open_points.length})
+                                  </p>
+                                  {validation.open_points.map((op, i) => (
+                                    <div key={i} className="p-3 bg-orange-50 border border-orange-200 rounded-lg mb-2">
+                                      <div className="flex items-center gap-2 mb-1">
+                                        <Badge variant="outline" className={cn("text-xs", op.severity === 'HIGH' && 'bg-red-100 text-red-700', op.severity === 'MEDIUM' && 'bg-orange-100 text-orange-700', op.severity === 'LOW' && 'bg-blue-100 text-blue-700')}>{op.severity}</Badge>
+                                      </div>
+                                      <p className="text-sm font-medium text-orange-800">{op.title}</p>
+                                      <p className="text-sm text-slate-600 mt-1">{op.question}</p>
+                                    </div>
+                                  ))}
+                                  <p className="text-xs text-slate-500 mt-2">
+                                    → Ga naar stap "Open Punten" om deze vragen te beantwoorden
+                                  </p>
+                                </div>
+                              )}
+                              
+                              {/* Verbeterde versie suggestie */}
+                              {validation.rewritten_candidate && (
+                                <div className="p-3 bg-emerald-50 border border-emerald-200 rounded-lg">
+                                  <p className="text-sm font-medium text-emerald-700 mb-2">Verbeterde versie:</p>
+                                  <p className="text-sm text-slate-700 select-all cursor-text">{validation.rewritten_candidate}</p>
+                                  <div className="flex gap-2 mt-2">
+                                    <Button size="sm" variant="outline" onClick={() => applyRewrite({suggested_text: validation.rewritten_candidate})} className="text-emerald-700 border-emerald-300">
+                                      <Wand2 className="w-3 h-3 mr-1" />Toepassen
+                                    </Button>
+                                    <Button size="sm" variant="ghost" onClick={() => {navigator.clipboard.writeText(validation.rewritten_candidate); toast.success('Gekopieerd!')}}>
+                                      <FileText className="w-3 h-3 mr-1" />Kopiëren
+                                    </Button>
+                                  </div>
+                                </div>
+                              )}
+                              
+                              <Button variant="ghost" size="sm" onClick={() => setValidation(null)} className="w-full mt-2">
+                                <RefreshCw className="w-4 h-4 mr-2" />Wissen
+                              </Button>
                             </div>
-                          ) : <div className="text-center text-slate-500 py-8"><ShieldCheck className="w-8 h-8 mx-auto mb-3 text-slate-300" /><p className="text-sm">Klik op "Valideer" voor kwaliteitscheck</p></div>}
+                          ) : (
+                            <div className="text-center text-slate-500 py-8">
+                              <ShieldCheck className="w-8 h-8 mx-auto mb-3 text-slate-300" />
+                              <p className="text-sm">Klik op "Valideer" voor kwaliteitscheck</p>
+                            </div>
+                          )}
                         </ScrollArea>
                       </TabsContent>
                     </Tabs>
