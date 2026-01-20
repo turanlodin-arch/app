@@ -602,6 +602,243 @@ async def delete_strategic_goal(goal_id: str, user: dict = Depends(get_current_u
     await db.strategic_goals.delete_one({"id": goal_id})
     return {"message": "Strategisch doel verwijderd"}
 
+# ============== MECHANISM ROUTES (Step E) ==============
+
+@api_router.post("/mechanisms", response_model=MechanismResponse)
+async def create_mechanism(data: MechanismCreate, user: dict = Depends(get_current_user)):
+    goal = await db.strategic_goals.find_one({"id": data.strategic_goal_id})
+    if not goal:
+        raise HTTPException(status_code=404, detail="Strategisch doel niet gevonden")
+    
+    outcome = await db.outcomes.find_one({"id": goal["outcome_id"]})
+    project = await db.projects.find_one({"id": outcome["project_id"], "tenant_id": user["tenant_id"]})
+    if not project:
+        raise HTTPException(status_code=403, detail="Geen toegang")
+    
+    mech_id = str(uuid.uuid4())
+    now = datetime.now(timezone.utc).isoformat()
+    
+    doc = {
+        "id": mech_id,
+        "strategic_goal_id": data.strategic_goal_id,
+        "statement": data.statement,
+        "assumptions": data.assumptions,
+        "risks": data.risks,
+        "created_at": now
+    }
+    await db.mechanisms.insert_one(doc)
+    return MechanismResponse(**{k: v for k, v in doc.items() if k != "_id"})
+
+@api_router.get("/mechanisms/{strategic_goal_id}", response_model=List[MechanismResponse])
+async def get_mechanisms(strategic_goal_id: str, user: dict = Depends(get_current_user)):
+    goal = await db.strategic_goals.find_one({"id": strategic_goal_id})
+    if not goal:
+        raise HTTPException(status_code=404, detail="Strategisch doel niet gevonden")
+    
+    outcome = await db.outcomes.find_one({"id": goal["outcome_id"]})
+    project = await db.projects.find_one({"id": outcome["project_id"], "tenant_id": user["tenant_id"]})
+    if not project:
+        raise HTTPException(status_code=403, detail="Geen toegang")
+    
+    items = await db.mechanisms.find({"strategic_goal_id": strategic_goal_id}, {"_id": 0}).to_list(50)
+    return [MechanismResponse(**i) for i in items]
+
+@api_router.delete("/mechanisms/{mechanism_id}")
+async def delete_mechanism(mechanism_id: str, user: dict = Depends(get_current_user)):
+    mech = await db.mechanisms.find_one({"id": mechanism_id})
+    if not mech:
+        raise HTTPException(status_code=404, detail="Mechanisme niet gevonden")
+    
+    goal = await db.strategic_goals.find_one({"id": mech["strategic_goal_id"]})
+    outcome = await db.outcomes.find_one({"id": goal["outcome_id"]})
+    project = await db.projects.find_one({"id": outcome["project_id"], "tenant_id": user["tenant_id"]})
+    if not project:
+        raise HTTPException(status_code=403, detail="Geen toegang")
+    
+    await db.mechanisms.delete_one({"id": mechanism_id})
+    return {"message": "Mechanisme verwijderd"}
+
+# ============== YEAR GOAL ROUTES (Step F) ==============
+
+@api_router.post("/year-goals", response_model=YearGoalResponse)
+async def create_year_goal(data: YearGoalCreate, user: dict = Depends(get_current_user)):
+    goal = await db.strategic_goals.find_one({"id": data.strategic_goal_id})
+    if not goal:
+        raise HTTPException(status_code=404, detail="Strategisch doel niet gevonden")
+    
+    outcome = await db.outcomes.find_one({"id": goal["outcome_id"]})
+    project = await db.projects.find_one({"id": outcome["project_id"], "tenant_id": user["tenant_id"]})
+    if not project:
+        raise HTTPException(status_code=403, detail="Geen toegang")
+    
+    yg_id = str(uuid.uuid4())
+    now = datetime.now(timezone.utc).isoformat()
+    
+    doc = {
+        "id": yg_id,
+        "strategic_goal_id": data.strategic_goal_id,
+        "statement": data.statement,
+        "year": data.year,
+        "score": None,
+        "ai_notes": None,
+        "created_at": now
+    }
+    await db.year_goals.insert_one(doc)
+    return YearGoalResponse(**{k: v for k, v in doc.items() if k != "_id"})
+
+@api_router.get("/year-goals/{strategic_goal_id}", response_model=List[YearGoalResponse])
+async def get_year_goals(strategic_goal_id: str, user: dict = Depends(get_current_user)):
+    goal = await db.strategic_goals.find_one({"id": strategic_goal_id})
+    if not goal:
+        raise HTTPException(status_code=404, detail="Strategisch doel niet gevonden")
+    
+    outcome = await db.outcomes.find_one({"id": goal["outcome_id"]})
+    project = await db.projects.find_one({"id": outcome["project_id"], "tenant_id": user["tenant_id"]})
+    if not project:
+        raise HTTPException(status_code=403, detail="Geen toegang")
+    
+    items = await db.year_goals.find({"strategic_goal_id": strategic_goal_id}, {"_id": 0}).to_list(50)
+    return [YearGoalResponse(**i) for i in items]
+
+@api_router.delete("/year-goals/{year_goal_id}")
+async def delete_year_goal(year_goal_id: str, user: dict = Depends(get_current_user)):
+    yg = await db.year_goals.find_one({"id": year_goal_id})
+    if not yg:
+        raise HTTPException(status_code=404, detail="Jaardoel niet gevonden")
+    
+    goal = await db.strategic_goals.find_one({"id": yg["strategic_goal_id"]})
+    outcome = await db.outcomes.find_one({"id": goal["outcome_id"]})
+    project = await db.projects.find_one({"id": outcome["project_id"], "tenant_id": user["tenant_id"]})
+    if not project:
+        raise HTTPException(status_code=403, detail="Geen toegang")
+    
+    await db.year_goals.delete_one({"id": year_goal_id})
+    await db.interventions.delete_many({"year_goal_id": year_goal_id})
+    await db.indicators.delete_many({"year_goal_id": year_goal_id})
+    return {"message": "Jaardoel verwijderd"}
+
+# ============== INTERVENTION ROUTES (Step G) ==============
+
+@api_router.post("/interventions", response_model=InterventionResponse)
+async def create_intervention(data: InterventionCreate, user: dict = Depends(get_current_user)):
+    yg = await db.year_goals.find_one({"id": data.year_goal_id})
+    if not yg:
+        raise HTTPException(status_code=404, detail="Jaardoel niet gevonden")
+    
+    goal = await db.strategic_goals.find_one({"id": yg["strategic_goal_id"]})
+    outcome = await db.outcomes.find_one({"id": goal["outcome_id"]})
+    project = await db.projects.find_one({"id": outcome["project_id"], "tenant_id": user["tenant_id"]})
+    if not project:
+        raise HTTPException(status_code=403, detail="Geen toegang")
+    
+    int_id = str(uuid.uuid4())
+    now = datetime.now(timezone.utc).isoformat()
+    
+    doc = {
+        "id": int_id,
+        "year_goal_id": data.year_goal_id,
+        "statement": data.statement,
+        "owner": data.owner,
+        "timeline": data.timeline,
+        "budget_tag": data.budget_tag,
+        "created_at": now
+    }
+    await db.interventions.insert_one(doc)
+    return InterventionResponse(**{k: v for k, v in doc.items() if k != "_id"})
+
+@api_router.get("/interventions/{year_goal_id}", response_model=List[InterventionResponse])
+async def get_interventions(year_goal_id: str, user: dict = Depends(get_current_user)):
+    yg = await db.year_goals.find_one({"id": year_goal_id})
+    if not yg:
+        raise HTTPException(status_code=404, detail="Jaardoel niet gevonden")
+    
+    goal = await db.strategic_goals.find_one({"id": yg["strategic_goal_id"]})
+    outcome = await db.outcomes.find_one({"id": goal["outcome_id"]})
+    project = await db.projects.find_one({"id": outcome["project_id"], "tenant_id": user["tenant_id"]})
+    if not project:
+        raise HTTPException(status_code=403, detail="Geen toegang")
+    
+    items = await db.interventions.find({"year_goal_id": year_goal_id}, {"_id": 0}).to_list(50)
+    return [InterventionResponse(**i) for i in items]
+
+@api_router.delete("/interventions/{intervention_id}")
+async def delete_intervention(intervention_id: str, user: dict = Depends(get_current_user)):
+    inv = await db.interventions.find_one({"id": intervention_id})
+    if not inv:
+        raise HTTPException(status_code=404, detail="Interventie niet gevonden")
+    
+    yg = await db.year_goals.find_one({"id": inv["year_goal_id"]})
+    goal = await db.strategic_goals.find_one({"id": yg["strategic_goal_id"]})
+    outcome = await db.outcomes.find_one({"id": goal["outcome_id"]})
+    project = await db.projects.find_one({"id": outcome["project_id"], "tenant_id": user["tenant_id"]})
+    if not project:
+        raise HTTPException(status_code=403, detail="Geen toegang")
+    
+    await db.interventions.delete_one({"id": intervention_id})
+    return {"message": "Interventie verwijderd"}
+
+# ============== INDICATOR ROUTES (Step H) ==============
+
+@api_router.post("/indicators", response_model=IndicatorResponse)
+async def create_indicator(data: IndicatorCreate, user: dict = Depends(get_current_user)):
+    yg = await db.year_goals.find_one({"id": data.year_goal_id})
+    if not yg:
+        raise HTTPException(status_code=404, detail="Jaardoel niet gevonden")
+    
+    goal = await db.strategic_goals.find_one({"id": yg["strategic_goal_id"]})
+    outcome = await db.outcomes.find_one({"id": goal["outcome_id"]})
+    project = await db.projects.find_one({"id": outcome["project_id"], "tenant_id": user["tenant_id"]})
+    if not project:
+        raise HTTPException(status_code=403, detail="Geen toegang")
+    
+    ind_id = str(uuid.uuid4())
+    now = datetime.now(timezone.utc).isoformat()
+    
+    doc = {
+        "id": ind_id,
+        "year_goal_id": data.year_goal_id,
+        "indicator_type": data.indicator_type,
+        "definition": data.definition,
+        "unit": data.unit,
+        "source": data.source,
+        "frequency": data.frequency,
+        "owner": data.owner,
+        "created_at": now
+    }
+    await db.indicators.insert_one(doc)
+    return IndicatorResponse(**{k: v for k, v in doc.items() if k != "_id"})
+
+@api_router.get("/indicators/{year_goal_id}", response_model=List[IndicatorResponse])
+async def get_indicators(year_goal_id: str, user: dict = Depends(get_current_user)):
+    yg = await db.year_goals.find_one({"id": year_goal_id})
+    if not yg:
+        raise HTTPException(status_code=404, detail="Jaardoel niet gevonden")
+    
+    goal = await db.strategic_goals.find_one({"id": yg["strategic_goal_id"]})
+    outcome = await db.outcomes.find_one({"id": goal["outcome_id"]})
+    project = await db.projects.find_one({"id": outcome["project_id"], "tenant_id": user["tenant_id"]})
+    if not project:
+        raise HTTPException(status_code=403, detail="Geen toegang")
+    
+    items = await db.indicators.find({"year_goal_id": year_goal_id}, {"_id": 0}).to_list(50)
+    return [IndicatorResponse(**i) for i in items]
+
+@api_router.delete("/indicators/{indicator_id}")
+async def delete_indicator(indicator_id: str, user: dict = Depends(get_current_user)):
+    ind = await db.indicators.find_one({"id": indicator_id})
+    if not ind:
+        raise HTTPException(status_code=404, detail="Indicator niet gevonden")
+    
+    yg = await db.year_goals.find_one({"id": ind["year_goal_id"]})
+    goal = await db.strategic_goals.find_one({"id": yg["strategic_goal_id"]})
+    outcome = await db.outcomes.find_one({"id": goal["outcome_id"]})
+    project = await db.projects.find_one({"id": outcome["project_id"], "tenant_id": user["tenant_id"]})
+    if not project:
+        raise HTTPException(status_code=403, detail="Geen toegang")
+    
+    await db.indicators.delete_one({"id": indicator_id})
+    return {"message": "Indicator verwijderd"}
+
 # ============== AI ROUTES V2 ==============
 
 async def get_llm_chat(system_message: str) -> LlmChat:
