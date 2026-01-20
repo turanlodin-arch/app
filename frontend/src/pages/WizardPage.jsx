@@ -32,8 +32,8 @@ const STEPS = [
   { key: 'F', label: 'Jaardoelen', number: 6, hasAI: true, icon: Calendar },
   { key: 'G', label: 'Interventies', number: 7, hasAI: true, icon: Activity },
   { key: 'H', label: 'Indicatoren', number: 8, hasAI: true, icon: BarChart3 },
-  { key: 'I', label: 'Genereren', number: 9, hasAI: false, icon: Sparkles },
-  { key: 'J', label: 'Open Punten', number: 10, hasAI: false, icon: AlertCircle }
+  { key: 'J', label: 'Open Punten', number: 9, hasAI: false, icon: AlertCircle },
+  { key: 'I', label: 'Genereren', number: 10, hasAI: false, icon: Sparkles }
 ];
 
 const STEP_HINTS = {
