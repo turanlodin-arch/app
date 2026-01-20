@@ -24,496 +24,439 @@ class PolicyWizardAPITester:
         self.tests_passed = 0
         self.test_results = []
 
-    def log_test(self, name, success, details=""):
-        """Log test results"""
+    def log_test(self, name, success, details="", expected_status=None, actual_status=None):
+        """Log test result"""
         self.tests_run += 1
         if success:
             self.tests_passed += 1
             print(f"✅ {name}")
         else:
             print(f"❌ {name} - {details}")
-            self.failed_tests.append({"test": name, "details": details})
+            if expected_status and actual_status:
+                print(f"   Expected: {expected_status}, Got: {actual_status}")
+        
+        self.test_results.append({
+            "name": name,
+            "success": success,
+            "details": details,
+            "expected_status": expected_status,
+            "actual_status": actual_status
+        })
 
-    def run_test(self, name, method, endpoint, expected_status, data=None, headers=None):
-        """Run a single API test"""
-        url = f"{self.base_url}/api/{endpoint}"
-        test_headers = {'Content-Type': 'application/json'}
-        
+    def make_request(self, method, endpoint, data=None, expected_status=200):
+        """Make API request with error handling"""
+        url = f"{self.api_url}/{endpoint}"
+        headers = {'Content-Type': 'application/json'}
         if self.token:
-            test_headers['Authorization'] = f'Bearer {self.token}'
-        
-        if headers:
-            test_headers.update(headers)
+            headers['Authorization'] = f'Bearer {self.token}'
 
         try:
             if method == 'GET':
-                response = requests.get(url, headers=test_headers, timeout=30)
+                response = requests.get(url, headers=headers, timeout=30)
             elif method == 'POST':
-                response = requests.post(url, json=data, headers=test_headers, timeout=30)
+                response = requests.post(url, json=data, headers=headers, timeout=30)
             elif method == 'PATCH':
-                response = requests.patch(url, json=data, headers=test_headers, timeout=30)
+                response = requests.patch(url, json=data, headers=headers, timeout=30)
             elif method == 'DELETE':
-                response = requests.delete(url, headers=test_headers, timeout=30)
-
+                response = requests.delete(url, headers=headers, timeout=30)
+            
             success = response.status_code == expected_status
-            details = f"Expected {expected_status}, got {response.status_code}"
+            response_data = {}
+            try:
+                response_data = response.json()
+            except:
+                response_data = {"raw_response": response.text[:200]}
             
-            if not success and response.text:
-                try:
-                    error_data = response.json()
-                    details += f" - {error_data.get('detail', response.text[:100])}"
-                except:
-                    details += f" - {response.text[:100]}"
-
-            self.log_test(name, success, details if not success else "")
-            
-            return success, response.json() if success and response.text else {}
-
+            return success, response.status_code, response_data
         except Exception as e:
-            self.log_test(name, False, f"Exception: {str(e)}")
-            return False, {}
+            return False, 0, {"error": str(e)}
 
     def test_health_check(self):
         """Test basic health endpoints"""
         print("\n🔍 Testing Health Endpoints...")
         
         # Root endpoint
-        success, _ = self.run_test(
-            "Root endpoint",
-            "GET", "", 200
-        )
+        success, status, data = self.make_request('GET', '', expected_status=200)
+        self.log_test("Root endpoint", success, 
+                     f"Response: {data.get('message', 'No message')}", 200, status)
         
-        # Health check
-        success, _ = self.run_test(
-            "Health check",
-            "GET", "health", 200
-        )
+        # Health endpoint
+        success, status, data = self.make_request('GET', 'health', expected_status=200)
+        self.log_test("Health check", success, 
+                     f"Status: {data.get('status', 'Unknown')}", 200, status)
 
-    def test_user_registration(self):
-        """Test user registration with Dutch municipality email"""
-        print("\n🔍 Testing User Registration...")
+    def test_authentication(self):
+        """Test authentication with existing user"""
+        print("\n🔍 Testing Authentication...")
         
-        # Generate unique test user
-        timestamp = datetime.now().strftime('%H%M%S')
-        test_email = f"test.beleidsmedewerker.{timestamp}@gemeente.amsterdam.nl"
-        
-        user_data = {
-            "name": "Jan de Beleidsmedewerker",
-            "email": test_email,
-            "organization": "Gemeente Amsterdam",
-            "password": "TestWachtwoord123!"
-        }
-        
-        success, response = self.run_test(
-            "User registration",
-            "POST", "auth/register", 200, user_data
-        )
-        
-        if success and 'token' in response:
-            self.token = response['token']
-            self.user_data = response['user']
-            print(f"   📧 Registered: {test_email}")
-            print(f"   🏢 Organization: {self.user_data['organization']}")
-            print(f"   🆔 Tenant ID: {self.user_data['tenant_id']}")
-            return True
-        return False
-
-    def test_user_login(self):
-        """Test user login"""
-        print("\n🔍 Testing User Login...")
-        
-        if not self.user_data:
-            print("❌ No user data available for login test")
-            return False
-            
+        # Test login with existing credentials
         login_data = {
-            "email": self.user_data['email'],
-            "password": "TestWachtwoord123!"
+            "email": "test@gemeente.nl",
+            "password": "test123"
         }
         
-        success, response = self.run_test(
-            "User login",
-            "POST", "auth/login", 200, login_data
-        )
+        success, status, data = self.make_request('POST', 'auth/login', login_data, expected_status=200)
         
-        if success and 'token' in response:
-            # Update token with fresh login token
-            self.token = response['token']
-            return True
-        return False
+        if success and 'token' in data:
+            self.token = data['token']
+            self.user_data = data['user']
+            self.log_test("Login with existing user", True, 
+                         f"User: {data['user']['name']}")
+        else:
+            self.log_test("Login with existing user", False, 
+                         f"Login failed: {data.get('detail', 'Unknown error')}", 200, status)
+            return False
+        
+        # Test get current user
+        success, status, data = self.make_request('GET', 'auth/me', expected_status=200)
+        self.log_test("Get current user", success, 
+                     f"User ID: {data.get('id', 'Unknown')}", 200, status)
+        
+        return True
 
-    def test_auth_me(self):
-        """Test getting current user info"""
-        print("\n🔍 Testing Auth Me Endpoint...")
-        
-        success, response = self.run_test(
-            "Get current user",
-            "GET", "auth/me", 200
-        )
-        
-        if success:
-            print(f"   👤 User: {response.get('name')}")
-            print(f"   📧 Email: {response.get('email')}")
-            print(f"   🏢 Org: {response.get('organization')}")
-        
-        return success
-
-    def test_project_creation(self):
-        """Test creating a new project"""
-        print("\n🔍 Testing Project Creation...")
-        
-        project_data = {
-            "titel": "Schuldhulpverlening Amsterdam 2024-2028",
-            "domein": "Schulden",
-            "periode": "2024-2028",
-            "doelgroepen": "Jongeren 18-27 jaar met schulden",
-            "probleemschets": "Veel jongeren in Amsterdam hebben schulden en vinden moeilijk de weg naar hulp. We willen de toegankelijkheid van schuldhulpverlening verbeteren."
-        }
-        
-        success, response = self.run_test(
-            "Create project",
-            "POST", "projects", 200, project_data
-        )
-        
-        if success and 'id' in response:
-            self.project_id = response['id']
-            print(f"   📋 Project ID: {self.project_id}")
-            print(f"   📝 Title: {response['titel']}")
-            print(f"   🏷️ Domain: {response['domein']}")
-            return True
-        return False
-
-    def test_project_management(self):
-        """Test project CRUD operations"""
+    def test_projects(self):
+        """Test project management"""
         print("\n🔍 Testing Project Management...")
         
-        if not self.project_id:
-            print("❌ No project ID available")
-            return False
+        # Get existing projects
+        success, status, data = self.make_request('GET', 'projects', expected_status=200)
+        self.log_test("Get projects list", success, 
+                     f"Found {len(data) if isinstance(data, list) else 0} projects", 200, status)
         
-        # Get all projects
-        success, response = self.run_test(
-            "Get all projects",
-            "GET", "projects", 200
-        )
-        
-        if success:
-            print(f"   📊 Total projects: {len(response)}")
-        
-        # Get specific project
-        success, response = self.run_test(
-            "Get specific project",
-            "GET", f"projects/{self.project_id}", 200
-        )
-        
-        # Update project
-        update_data = {
-            "status": "in_progress"
+        # Create new project
+        project_data = {
+            "titel": f"Test Project {datetime.now().strftime('%H%M%S')}",
+            "domein": "Jeugd",
+            "periode": "2024-2026",
+            "doelgroepen": "Jongeren 18-27 jaar",
+            "probleemschets": "Test probleemschets voor automatische testing van de Policy Goal-Tree Wizard V2."
         }
         
-        success, response = self.run_test(
-            "Update project status",
-            "PATCH", f"projects/{self.project_id}", 200, update_data
-        )
-        
-        return success
-
-    def test_wizard_functionality(self):
-        """Test wizard step saving and retrieval"""
-        print("\n🔍 Testing Wizard Functionality...")
-        
-        if not self.project_id:
-            print("❌ No project ID available")
+        success, status, data = self.make_request('POST', 'projects', project_data, expected_status=200)
+        if success and 'id' in data:
+            self.project_id = data['id']
+            self.log_test("Create project", True, f"Project ID: {self.project_id}")
+        else:
+            self.log_test("Create project", False, 
+                         f"Creation failed: {data.get('detail', 'Unknown error')}", 200, status)
             return False
         
-        # Save ambitie step
-        ambitie_data = {
+        # Get specific project
+        success, status, data = self.make_request('GET', f'projects/{self.project_id}', expected_status=200)
+        self.log_test("Get specific project", success, 
+                     f"Title: {data.get('titel', 'Unknown')}", 200, status)
+        
+        # Update project
+        update_data = {"status": "in_progress"}
+        success, status, data = self.make_request('PATCH', f'projects/{self.project_id}', update_data, expected_status=200)
+        self.log_test("Update project", success, 
+                     f"Status: {data.get('status', 'Unknown')}", 200, status)
+        
+        return True
+
+    def test_wizard_steps(self):
+        """Test wizard step management"""
+        print("\n🔍 Testing Wizard Steps...")
+        
+        if not self.project_id:
+            self.log_test("Wizard steps", False, "No project ID available")
+            return False
+        
+        # Save wizard step data
+        step_data = {
             "project_id": self.project_id,
             "step_key": "ambitie",
             "data": {
-                "tekst": "Wij willen dat alle jongeren in Amsterdam toegang hebben tot tijdige en effectieve schuldhulpverlening, zodat zij hun financiële problemen kunnen oplossen en een stabiele toekomst kunnen opbouwen."
+                "tekst": "Onze ambitie is dat alle jongeren financieel zelfredzaam zijn en geen problematische schulden hebben binnen 5 jaar."
             }
         }
         
-        success, response = self.run_test(
-            "Save wizard step (ambitie)",
-            "POST", "wizard/save", 200, ambitie_data
-        )
+        success, status, data = self.make_request('POST', 'wizard/save', step_data, expected_status=200)
+        self.log_test("Save wizard step", success, 
+                     f"Timestamp: {data.get('timestamp', 'Unknown')}", 200, status)
         
         # Get wizard data
-        success, response = self.run_test(
-            "Get wizard data",
-            "GET", f"wizard/{self.project_id}", 200
-        )
-        
-        if success:
-            steps = response.get('steps', {})
-            print(f"   📝 Saved steps: {list(steps.keys())}")
+        success, status, data = self.make_request('GET', f'wizard/{self.project_id}', expected_status=200)
+        self.log_test("Get wizard data", success, 
+                     f"Steps: {len(data.get('steps', {}))}", 200, status)
         
         # Update current step
-        success, response = self.run_test(
-            "Update current step",
-            "PATCH", f"wizard/{self.project_id}/step/2", 200
-        )
+        success, status, data = self.make_request('PATCH', f'wizard/{self.project_id}/step/2', expected_status=200)
+        self.log_test("Update current step", success, 
+                     f"Step: {data.get('current_step', 'Unknown')}", 200, status)
         
-        return success
+        return True
 
-    def test_outcomes_management(self):
-        """Test outcomes CRUD operations"""
-        print("\n🔍 Testing Outcomes Management...")
+    def test_outcomes(self):
+        """Test outcomes management"""
+        print("\n🔍 Testing Outcomes...")
         
         if not self.project_id:
-            print("❌ No project ID available")
+            self.log_test("Outcomes", False, "No project ID available")
             return False
         
         # Create outcome
         outcome_data = {
             "project_id": self.project_id,
-            "statement": "Voor jongeren 18-27 jaar is de gemiddelde schuld binnen 2 jaar gehalveerd",
+            "statement": "Voor jongeren 18-27 jaar is de gemiddelde schuldenlast binnen 2 jaar gehalveerd",
             "doelgroep": "Jongeren 18-27 jaar",
             "termijn": "2 jaar"
         }
         
-        success, response = self.run_test(
-            "Create outcome",
-            "POST", "outcomes", 200, outcome_data
-        )
+        success, status, data = self.make_request('POST', 'outcomes', outcome_data, expected_status=200)
+        if success and 'id' in data:
+            self.outcome_id = data['id']
+            self.log_test("Create outcome", True, f"Outcome ID: {self.outcome_id}")
+        else:
+            self.log_test("Create outcome", False, 
+                         f"Creation failed: {data.get('detail', 'Unknown error')}", 200, status)
+            return False
         
-        if success and 'id' in response:
-            self.outcome_id = response['id']
-            print(f"   🎯 Outcome ID: {self.outcome_id}")
-            print(f"   📋 Statement: {response['statement']}")
+        # Get outcomes by project
+        success, status, data = self.make_request('GET', f'outcomes/{self.project_id}', expected_status=200)
+        self.log_test("Get outcomes by project", success, 
+                     f"Found {len(data) if isinstance(data, list) else 0} outcomes", 200, status)
         
-        # Get outcomes for project
-        success, response = self.run_test(
-            "Get project outcomes",
-            "GET", f"outcomes/{self.project_id}", 200
-        )
-        
-        if success:
-            print(f"   📊 Total outcomes: {len(response)}")
-        
-        return success
+        return True
 
     def test_strategic_goals(self):
         """Test strategic goals management"""
         print("\n🔍 Testing Strategic Goals...")
         
         if not self.outcome_id:
-            print("❌ No outcome ID available")
+            self.log_test("Strategic goals", False, "No outcome ID available")
             return False
         
         # Create strategic goal
         goal_data = {
             "outcome_id": self.outcome_id,
-            "statement": "Verbeteren van de vindbaarheid van schuldhulpverlening via digitale kanalen"
+            "statement": "Vroegsignalering van schulden verbeteren door samenwerking met ketenpartners"
         }
         
-        success, response = self.run_test(
-            "Create strategic goal",
-            "POST", "strategic-goals", 200, goal_data
-        )
+        success, status, data = self.make_request('POST', 'strategic-goals', goal_data, expected_status=200)
+        if success and 'id' in data:
+            self.strategic_goal_id = data['id']
+            self.log_test("Create strategic goal", True, f"Goal ID: {self.strategic_goal_id}")
+        else:
+            self.log_test("Create strategic goal", False, 
+                         f"Creation failed: {data.get('detail', 'Unknown error')}", 200, status)
+            return False
         
-        if success:
-            goal_id = response['id']
-            print(f"   🎯 Goal ID: {goal_id}")
-            print(f"   📋 Statement: {response['statement']}")
+        # Get strategic goals by outcome
+        success, status, data = self.make_request('GET', f'strategic-goals/{self.outcome_id}', expected_status=200)
+        self.log_test("Get strategic goals by outcome", success, 
+                     f"Found {len(data) if isinstance(data, list) else 0} goals", 200, status)
         
-        # Get strategic goals for outcome
-        success, response = self.run_test(
-            "Get outcome strategic goals",
-            "GET", f"strategic-goals/{self.outcome_id}", 200
-        )
-        
-        if success:
-            print(f"   📊 Total goals: {len(response)}")
-        
-        return success
+        return True
 
-    def test_ai_features(self):
-        """Test AI Coach and Validation (may fail if LLM unavailable)"""
-        print("\n🔍 Testing AI Features...")
+    def test_ai_functionality(self):
+        """Test AI Coach and Validator endpoints"""
+        print("\n🔍 Testing AI Functionality...")
         
         if not self.project_id:
-            print("❌ No project ID available")
+            self.log_test("AI functionality", False, "No project ID available")
             return False
         
         # Test AI Coach
-        coach_data = {
+        coach_request = {
             "project_id": self.project_id,
-            "step_key": "ambitie",
-            "content": "Wij willen schuldhulpverlening verbeteren voor jongeren",
+            "step_key": "B",
+            "content": "Onze ambitie is dat alle jongeren financieel zelfredzaam zijn.",
             "context": {
-                "project_titel": "Schuldhulpverlening Amsterdam 2024-2028",
+                "project_titel": "Test Project",
                 "doelgroepen": "Jongeren 18-27 jaar"
             }
         }
         
-        success, response = self.run_test(
-            "AI Coach feedback",
-            "POST", "ai/coach", 200, coach_data
-        )
+        print("   Testing AI Coach (may take 10-15 seconds)...")
+        success, status, data = self.make_request('POST', 'ai/coach', coach_request, expected_status=200)
+        self.log_test("AI Coach", success, 
+                     f"Summary length: {len(data.get('summary', '')) if success else 'Failed'}", 200, status)
         
-        if success:
-            feedback = response.get('feedback', '')
-            print(f"   🤖 AI Feedback length: {len(feedback)} chars")
-        
-        # Test AI Validation
-        validation_data = {
+        # Test AI Validator
+        validator_request = {
             "project_id": self.project_id,
-            "step_key": "ambitie",
-            "content": "Wij willen schuldhulpverlening verbeteren voor jongeren",
+            "step_key": "B",
+            "content": "Onze ambitie is dat alle jongeren financieel zelfredzaam zijn.",
             "context": {
-                "project_titel": "Schuldhulpverlening Amsterdam 2024-2028"
+                "project_titel": "Test Project",
+                "doelgroepen": "Jongeren 18-27 jaar"
             }
         }
         
-        success, response = self.run_test(
-            "AI Validation",
-            "POST", "ai/validate", 200, validation_data
-        )
-        
+        print("   Testing AI Validator (may take 10-15 seconds)...")
+        success, status, data = self.make_request('POST', 'ai/validate', validator_request, expected_status=200)
         if success:
-            score = response.get('score', 0)
-            label = response.get('label', 'UNKNOWN')
-            print(f"   📊 Validation Score: {score}")
-            print(f"   🏷️ Label: {label}")
+            self.log_test("AI Validator", True, 
+                         f"Score: {data.get('score', 'Unknown')}, Label: {data.get('label', 'Unknown')}")
+        else:
+            self.log_test("AI Validator", False, 
+                         f"Validation failed: {data.get('detail', 'Unknown error')}", 200, status)
         
-        return success
+        return True
+
+    def test_open_points(self):
+        """Test open points management"""
+        print("\n🔍 Testing Open Points...")
+        
+        if not self.project_id:
+            self.log_test("Open points", False, "No project ID available")
+            return False
+        
+        # Get open points (should be created by AI validation)
+        success, status, data = self.make_request('GET', f'open-points/{self.project_id}', expected_status=200)
+        open_points_count = len(data) if isinstance(data, list) else 0
+        self.log_test("Get open points", success, 
+                     f"Found {open_points_count} open points", 200, status)
+        
+        # If we have open points, test updating one
+        if success and isinstance(data, list) and len(data) > 0:
+            self.open_point_id = data[0]['id']
+            update_data = {
+                "status": "resolved",
+                "resolution_text": "Test resolution for automated testing"
+            }
+            
+            success, status, response = self.make_request('PATCH', f'open-points/{self.open_point_id}', update_data, expected_status=200)
+            self.log_test("Update open point", success, 
+                         f"Status: {response.get('status', 'Unknown')}", 200, status)
+        
+        return True
+
+    def test_validation_runs(self):
+        """Test validation runs history"""
+        print("\n🔍 Testing Validation Runs...")
+        
+        if not self.project_id:
+            self.log_test("Validation runs", False, "No project ID available")
+            return False
+        
+        # Get validation runs
+        success, status, data = self.make_request('GET', f'validation-runs/{self.project_id}', expected_status=200)
+        runs_count = len(data) if isinstance(data, list) else 0
+        self.log_test("Get validation runs", success, 
+                     f"Found {runs_count} validation runs", 200, status)
+        
+        return True
+
+    def test_export_functionality(self):
+        """Test export readiness and functionality"""
+        print("\n🔍 Testing Export Functionality...")
+        
+        if not self.project_id:
+            self.log_test("Export functionality", False, "No project ID available")
+            return False
+        
+        # Check export readiness
+        success, status, data = self.make_request('GET', f'export/{self.project_id}/readiness', expected_status=200)
+        if success:
+            can_export = data.get('can_export', False)
+            self.log_test("Check export readiness", True, 
+                         f"Can export: {can_export}, Warnings: {len(data.get('warnings', []))}")
+        else:
+            self.log_test("Check export readiness", False, 
+                         f"Check failed: {data.get('detail', 'Unknown error')}", 200, status)
+        
+        # Test JSON export
+        success, status, data = self.make_request('GET', f'export/{self.project_id}/json', expected_status=200)
+        if success:
+            export_version = data.get('export_version', 'Unknown')
+            self.log_test("JSON export", True, f"Export version: {export_version}")
+        else:
+            self.log_test("JSON export", False, 
+                         f"Export failed: {data.get('detail', 'Unknown error')}", 200, status)
+        
+        return True
 
     def test_document_generation(self):
         """Test AI document generation"""
         print("\n🔍 Testing Document Generation...")
         
         if not self.project_id:
-            print("❌ No project ID available")
+            self.log_test("Document generation", False, "No project ID available")
             return False
         
-        generate_data = {
-            "project_id": self.project_id
-        }
+        # Test document generation
+        generate_request = {"project_id": self.project_id}
         
-        success, response = self.run_test(
-            "Generate document",
-            "POST", "ai/generate", 200, generate_data
-        )
-        
+        print("   Testing document generation (may take 15-20 seconds)...")
+        success, status, data = self.make_request('POST', 'ai/generate', generate_request, expected_status=200)
         if success:
-            print(f"   📄 Generated at: {response.get('generated_at')}")
-            print(f"   📝 Has goal tree: {'goal_tree' in response}")
-            print(f"   📋 Has summary: {'executive_summary' in response}")
-            print(f"   ⚠️ Open points: {len(response.get('open_points', []))}")
+            has_summary = bool(data.get('executive_summary'))
+            has_goal_tree = bool(data.get('goal_tree'))
+            self.log_test("AI document generation", True, 
+                         f"Has summary: {has_summary}, Has goal tree: {has_goal_tree}")
+        else:
+            self.log_test("AI document generation", False, 
+                         f"Generation failed: {data.get('detail', 'Unknown error')}", 200, status)
         
-        return success
+        return True
 
-    def test_export_functionality(self):
-        """Test JSON export"""
-        print("\n🔍 Testing Export Functionality...")
-        
-        if not self.project_id:
-            print("❌ No project ID available")
-            return False
-        
-        success, response = self.run_test(
-            "Export JSON",
-            "GET", f"export/{self.project_id}/json", 200
-        )
-        
-        if success:
-            print(f"   📦 Export version: {response.get('export_version')}")
-            print(f"   📅 Exported at: {response.get('exported_at')}")
-            print(f"   📋 Has project data: {'project' in response}")
-            print(f"   🎯 Outcomes count: {len(response.get('outcomes', []))}")
-            print(f"   📊 Strategic goals count: {len(response.get('strategic_goals', []))}")
-        
-        return success
-
-    def test_cleanup(self):
+    def cleanup(self):
         """Clean up test data"""
         print("\n🧹 Cleaning up test data...")
         
+        # Delete strategic goal
+        if self.strategic_goal_id:
+            success, status, data = self.make_request('DELETE', f'strategic-goals/{self.strategic_goal_id}', expected_status=200)
+            self.log_test("Delete strategic goal", success, "", 200, status)
+        
+        # Delete outcome
+        if self.outcome_id:
+            success, status, data = self.make_request('DELETE', f'outcomes/{self.outcome_id}', expected_status=200)
+            self.log_test("Delete outcome", success, "", 200, status)
+        
+        # Delete project
         if self.project_id:
-            success, _ = self.run_test(
-                "Delete test project",
-                "DELETE", f"projects/{self.project_id}", 200
-            )
-            if success:
-                print(f"   🗑️ Deleted project: {self.project_id}")
+            success, status, data = self.make_request('DELETE', f'projects/{self.project_id}', expected_status=200)
+            self.log_test("Delete project", success, "", 200, status)
 
     def run_all_tests(self):
-        """Run complete test suite"""
-        print("🚀 Starting Policy Goal-Tree Wizard API Tests")
-        print(f"🌐 Base URL: {self.base_url}")
+        """Run all tests in sequence"""
+        print("🚀 Starting Policy Goal-Tree Wizard V2 API Tests")
+        print(f"Testing against: {self.base_url}")
         print("=" * 60)
         
-        # Core functionality tests
+        # Run tests in logical order
         self.test_health_check()
         
-        if not self.test_user_registration():
-            print("❌ Registration failed - stopping tests")
-            return self.get_results()
+        if not self.test_authentication():
+            print("\n❌ Authentication failed - stopping tests")
+            return False
         
-        if not self.test_user_login():
-            print("❌ Login failed - stopping tests")
-            return self.get_results()
-        
-        self.test_auth_me()
-        
-        if not self.test_project_creation():
-            print("❌ Project creation failed - stopping tests")
-            return self.get_results()
-        
-        self.test_project_management()
-        self.test_wizard_functionality()
-        
-        if not self.test_outcomes_management():
-            print("❌ Outcomes management failed")
-        
+        self.test_projects()
+        self.test_wizard_steps()
+        self.test_outcomes()
         self.test_strategic_goals()
-        
-        # AI features (may fail if LLM unavailable)
-        print("\n⚠️ AI features may fail if LLM service is unavailable")
-        self.test_ai_features()
+        self.test_ai_functionality()
+        self.test_open_points()
+        self.test_validation_runs()
+        self.test_export_functionality()
         self.test_document_generation()
         
-        # Export functionality
-        self.test_export_functionality()
-        
         # Cleanup
-        self.test_cleanup()
+        self.cleanup()
         
-        return self.get_results()
-
-    def get_results(self):
-        """Get test results summary"""
+        # Print summary
         print("\n" + "=" * 60)
-        print("📊 TEST RESULTS SUMMARY")
-        print("=" * 60)
-        print(f"✅ Tests passed: {self.tests_passed}/{self.tests_run}")
-        print(f"❌ Tests failed: {len(self.failed_tests)}")
+        print(f"📊 Test Summary: {self.tests_passed}/{self.tests_run} tests passed")
         
-        if self.failed_tests:
-            print("\n🔍 Failed Tests:")
-            for failure in self.failed_tests:
-                print(f"   • {failure['test']}: {failure['details']}")
-        
-        success_rate = (self.tests_passed / self.tests_run * 100) if self.tests_run > 0 else 0
-        print(f"\n📈 Success Rate: {success_rate:.1f}%")
-        
-        return {
-            "total_tests": self.tests_run,
-            "passed_tests": self.tests_passed,
-            "failed_tests": self.failed_tests,
-            "success_rate": success_rate
-        }
+        if self.tests_passed == self.tests_run:
+            print("🎉 All tests passed!")
+            return True
+        else:
+            print("⚠️  Some tests failed. Check details above.")
+            failed_tests = [t for t in self.test_results if not t['success']]
+            print(f"\nFailed tests ({len(failed_tests)}):")
+            for test in failed_tests:
+                print(f"  - {test['name']}: {test['details']}")
+            return False
 
 def main():
     """Main test execution"""
     tester = PolicyWizardAPITester()
-    results = tester.run_all_tests()
-    
-    # Return appropriate exit code
-    return 0 if results["success_rate"] >= 80 else 1
+    success = tester.run_all_tests()
+    return 0 if success else 1
 
 if __name__ == "__main__":
     sys.exit(main())
