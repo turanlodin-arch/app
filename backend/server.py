@@ -90,6 +90,7 @@ class ProjectResponse(BaseModel):
     status: str
     current_step: int
     step_statuses: Optional[Dict[str, str]] = None
+    completed_steps: Optional[Dict[str, bool]] = None
     created_at: str
     updated_at: str
 
