@@ -618,6 +618,13 @@ STEP_HINTS = {
     "B": {"name": "Ambitie", "hint": "Beschrijf de langetermijnvisie zonder interventies te noemen."},
     "C": {"name": "Outcomes", "hint": "Template: Voor [doelgroep] is [situatie] binnen [termijn] [meetbaar anders]."},
     "D": {"name": "Strategische Doelen", "hint": "Max 5-7 doelen per outcome, hiërarchisch correct."},
+    "E": {"name": "Mechanismen", "hint": "Verklaar waarom de strategie werkt (causaliteit). Benoem aannames en risico's."},
+    "F": {"name": "Jaardoelen", "hint": "Concrete, meetbare doelen voor 1 jaar. Haalbaar binnen het jaar."},
+    "G": {"name": "Interventies", "hint": "Activiteiten gekoppeld aan jaardoelen. Wie, wat, wanneer."},
+    "H": {"name": "Indicatoren", "hint": "Minimaal 1 outcome-indicator per jaardoel. Definieer eenheid, bron, frequentie."}
+}
+    "C": {"name": "Outcomes", "hint": "Template: Voor [doelgroep] is [situatie] binnen [termijn] [meetbaar anders]."},
+    "D": {"name": "Strategische Doelen", "hint": "Max 5-7 doelen per outcome, hiërarchisch correct."},
     "E": {"name": "Mechanismen", "hint": "Verklaar waarom de strategie werkt (causaliteit)."},
     "F": {"name": "Jaardoelen", "hint": "Concrete, meetbare doelen voor 1 jaar."},
     "G": {"name": "Interventies", "hint": "Activiteiten gekoppeld aan jaardoelen."},
