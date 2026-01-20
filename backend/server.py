@@ -1164,15 +1164,16 @@ async def check_export_readiness(project_id: str, user: dict = Depends(get_curre
     
     warnings = []
     if has_blokkade:
-        warnings.append("Er zijn stappen met BLOKKADE status. Los deze eerst op.")
+        warnings.append("Let op: er zijn stappen met BLOKKADE status.")
     if unresolved_high > 0:
-        warnings.append(f"Er zijn {unresolved_high} onopgeloste HIGH-priority open punten.")
+        warnings.append(f"Let op: er zijn {unresolved_high} onopgeloste HIGH-priority open punten.")
     
     waarschuwingen = [k for k, v in step_statuses.items() if v == "WAARSCHUWING"]
     if waarschuwingen:
         warnings.append(f"Stappen met waarschuwingen: {', '.join(waarschuwingen)}")
     
-    can_export = not has_blokkade and unresolved_high == 0
+    # Always allow export - no blocking
+    can_export = True
     
     return ExportReadinessResponse(
         can_export=can_export,
