@@ -198,6 +198,39 @@ export default function WizardPage() {
     }
   };
 
+  // Mark step as completed/ready
+  const markStepCompleted = async (stepKey) => {
+    const newCompleted = { ...completedSteps, [stepKey]: true };
+    setCompletedSteps(newCompleted);
+    
+    try {
+      await projectsAPI.update(projectId, { completed_steps: newCompleted });
+      toast.success(`Stap ${stepKey} is gereedgemeld`);
+      
+      // Auto advance to next step
+      if (currentStep < STEPS.length) {
+        updateStep(currentStep + 1);
+      }
+    } catch (error) {
+      console.error('Failed to mark step completed:', error);
+      toast.error('Kon stap niet gereedmelden');
+    }
+  };
+
+  // Reopen a completed step
+  const reopenStep = async (stepKey) => {
+    const newCompleted = { ...completedSteps };
+    delete newCompleted[stepKey];
+    setCompletedSteps(newCompleted);
+    
+    try {
+      await projectsAPI.update(projectId, { completed_steps: newCompleted });
+      toast.info(`Stap ${stepKey} is heropend`);
+    } catch (error) {
+      console.error('Failed to reopen step:', error);
+    }
+  };
+
   const getCurrentStepKey = () => STEPS[currentStep - 1]?.key || 'A';
 
   // AI functions
