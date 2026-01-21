@@ -28,7 +28,6 @@ Build a SaaS webapp (multi-tenant) called Policy Goal-Tree Wizard for Dutch muni
 - AI Coach + AI Validator separation per step with tabbed UI
 - Open Points module (Step J) for resolving validation issues
 - Professional PDF export via WeasyPrint
-- Export readiness check blocking on BLOKKADE or HIGH open points
 - ValidationRun storage for audit trail
 - Step completeness indicators (OK/WAARSCHUWING/BLOKKADE badges)
 - Autosave indicator with timestamp
@@ -45,7 +44,15 @@ Build a SaaS webapp (multi-tenant) called Policy Goal-Tree Wizard for Dutch muni
 - All steps B-H have AI Coach + AI Validator support
 - Full CRUD for all new entities
 
-## API Endpoints (V3)
+### V4.0 (User Requested Refinements) - January 21, 2026
+- **"Stap Afronden" functie**: Gebruikers kunnen elke stap (1-8) als gereed markeren met groene knop
+- **"Heropenen" functie**: Afgeronde stappen kunnen worden heropend met de "Heropenen" knop
+- **Open Punten filtering**: Alleen status='open' punten worden getoond; opgeloste/geaccepteerde punten zijn verborgen
+- **Teller voor afgehandelde punten**: Badge toont aantal opgeloste/geaccepteerde punten
+- **PDF export NOOIT geblokkeerd**: Export is altijd mogelijk, ongeacht BLOKKADE status of HIGH open punten
+- **WeasyPrint system dependencies**: libpangoft2-1.0-0 en gerelateerde libraries geïnstalleerd
+
+## API Endpoints (V4)
 
 ### Authentication
 - POST /api/auth/register
@@ -55,6 +62,7 @@ Build a SaaS webapp (multi-tenant) called Policy Goal-Tree Wizard for Dutch muni
 ### Projects
 - POST/GET /api/projects
 - GET/PATCH/DELETE /api/projects/{id}
+- PATCH supports `completed_steps` dict for marking steps complete
 
 ### Wizard
 - POST /api/wizard/save
@@ -88,14 +96,14 @@ Build a SaaS webapp (multi-tenant) called Policy Goal-Tree Wizard for Dutch muni
 
 ### Export
 - GET /api/export/{project_id}/json
-- GET /api/export/{project_id}/pdf
-- GET /api/export/{project_id}/readiness
+- GET /api/export/{project_id}/pdf (NEVER blocked)
+- GET /api/export/{project_id}/readiness (can_export always true)
 
 ## Data Models
 
 ### Core Entities
 - User (id, email, name, organization, tenant_id, role)
-- Project (id, tenant_id, owner_id, titel, domein, periode, doelgroepen, probleemschets, status, step_statuses)
+- Project (id, tenant_id, owner_id, titel, domein, periode, doelgroepen, probleemschets, status, step_statuses, **completed_steps**)
 - Outcome (id, project_id, statement, doelgroep, termijn)
 - StrategicGoal (id, outcome_id, statement)
 - Mechanism (id, strategic_goal_id, statement, assumptions, risks)
@@ -109,11 +117,13 @@ Build a SaaS webapp (multi-tenant) called Policy Goal-Tree Wizard for Dutch muni
 
 ## Definition of Done ✅
 - [x] Elke stap B-H: coach + validator werkt en is zichtbaar in UI
-- [x] Stap J: open punten kunnen worden opgelost
-- [x] Export: blokkeert correct bij BLOKKADE/HIGH
+- [x] Stap J (nu stap 9): open punten kunnen worden opgelost
+- [x] Open punten filtering: alleen 'open' status zichtbaar
+- [x] Export: NOOIT geblokkeerd (can_export altijd true)
 - [x] PDF: professionele opmaak met titelpagina, TOC, 7 hoofdstukken
+- [x] Stap Afronden: knop om stappen 1-8 als gereed te markeren
 - [x] Multi-tenant + audit trail intact
-- [x] Backend tests: 100% (38/38 passed)
+- [x] Backend tests: 100% (25/25 passed - pytest)
 - [x] Frontend tests: 100%
 
 ## Prioritized Backlog
@@ -134,3 +144,8 @@ Build a SaaS webapp (multi-tenant) called Policy Goal-Tree Wizard for Dutch muni
 ## Test Accounts
 - Email: test@gemeente.nl
 - Password: test123
+- Existing project ID: 35d80c4f-8a4b-4902-a1b3-cbc301380b85
+
+## Test Reports
+- /app/test_reports/iteration_4.json (latest - 100% pass)
+- /app/tests/test_backend_api.py (pytest tests)
