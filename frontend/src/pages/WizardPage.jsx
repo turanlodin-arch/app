@@ -812,14 +812,191 @@ export default function WizardPage() {
                   
                   {/* Step A: Context */}
                   {currentStep === 1 && (
-                    <div className="space-y-4">
+                    <div className="space-y-6">
+                      {/* P&C Alignment Banner */}
+                      {pcStatus && !pcStatus.is_complete && (
+                        <div className="bg-amber-50 border border-amber-200 rounded-lg p-4 flex items-start gap-3">
+                          <AlertTriangle className="w-5 h-5 text-amber-600 mt-0.5" />
+                          <div>
+                            <p className="font-medium text-amber-800">P&C-koppeling incompleet</p>
+                            <p className="text-sm text-amber-700">Vul onderstaande P&C metadata aan: {pcStatus.missing_fields?.join(', ')}</p>
+                          </div>
+                        </div>
+                      )}
+                      {pcStatus?.is_complete && (
+                        <div className="bg-green-50 border border-green-200 rounded-lg p-4 flex items-start gap-3">
+                          <CheckCircle2 className="w-5 h-5 text-green-600 mt-0.5" />
+                          <div>
+                            <p className="font-medium text-green-800">P&C-koppeling compleet</p>
+                            <p className="text-sm text-green-700">Dit project is volledig gekoppeld aan de gemeentelijke P&C-structuur.</p>
+                          </div>
+                        </div>
+                      )}
+
+                      {/* Basic Project Info */}
                       <div className="grid grid-cols-2 gap-4">
                         <div><Label>Titel</Label><p className="font-medium mt-1">{project?.titel}</p></div>
-                        <div><Label>Domein</Label><p className="font-medium mt-1">{project?.domein}</p></div>
+                        <div><Label>Domein (oud)</Label><p className="font-medium mt-1">{project?.domein}</p></div>
                         <div><Label>Periode</Label><p className="font-medium mt-1">{project?.periode}</p></div>
                         <div><Label>Doelgroep(en)</Label><p className="font-medium mt-1">{project?.doelgroepen}</p></div>
                       </div>
                       <div><Label>Probleemschets</Label><p className="mt-1">{project?.probleemschets}</p></div>
+                      
+                      <Separator />
+                      
+                      {/* P&C Metadata Section */}
+                      <div className="space-y-4">
+                        <h3 className="font-semibold text-lg flex items-center gap-2">
+                          <Building2 className="w-5 h-5 text-blue-700" />
+                          Gemeentelijke P&C Koppeling
+                        </h3>
+                        
+                        <div className="grid grid-cols-2 gap-4">
+                          {/* Domain */}
+                          <div className="space-y-2">
+                            <Label className="flex items-center gap-1">
+                              Domein <span className="text-red-500">*</span>
+                            </Label>
+                            <Select value={project?.domain_id || ''} onValueChange={(v) => updatePCField('domain_id', v)}>
+                              <SelectTrigger data-testid="pc-domain-select">
+                                <SelectValue placeholder="Selecteer domein..." />
+                              </SelectTrigger>
+                              <SelectContent>
+                                {domains.map(d => (
+                                  <SelectItem key={d.id} value={d.id}>{d.name}</SelectItem>
+                                ))}
+                              </SelectContent>
+                            </Select>
+                          </div>
+                          
+                          {/* Policy Field */}
+                          <div className="space-y-2">
+                            <Label className="flex items-center gap-1">
+                              Beleidsveld <span className="text-red-500">*</span>
+                            </Label>
+                            <Select value={project?.policy_field_id || ''} onValueChange={(v) => updatePCField('policy_field_id', v)} disabled={!project?.domain_id}>
+                              <SelectTrigger data-testid="pc-policy-field-select">
+                                <SelectValue placeholder={project?.domain_id ? "Selecteer beleidsveld..." : "Kies eerst een domein"} />
+                              </SelectTrigger>
+                              <SelectContent>
+                                {policyFields.map(pf => (
+                                  <SelectItem key={pf.id} value={pf.id}>{pf.name}</SelectItem>
+                                ))}
+                              </SelectContent>
+                            </Select>
+                          </div>
+                          
+                          {/* Department */}
+                          <div className="space-y-2">
+                            <Label className="flex items-center gap-1">
+                              <Users className="w-4 h-4" /> Afdeling <span className="text-red-500">*</span>
+                            </Label>
+                            <Select value={project?.department_id || ''} onValueChange={(v) => updatePCField('department_id', v)}>
+                              <SelectTrigger data-testid="pc-department-select">
+                                <SelectValue placeholder="Selecteer afdeling..." />
+                              </SelectTrigger>
+                              <SelectContent>
+                                {departments.map(d => (
+                                  <SelectItem key={d.id} value={d.id}>{d.name}</SelectItem>
+                                ))}
+                              </SelectContent>
+                            </Select>
+                          </div>
+                          
+                          {/* Team (optional) */}
+                          <div className="space-y-2">
+                            <Label>Team (optioneel)</Label>
+                            <Select value={project?.team_id || ''} onValueChange={(v) => updatePCField('team_id', v)} disabled={!project?.department_id}>
+                              <SelectTrigger data-testid="pc-team-select">
+                                <SelectValue placeholder={project?.department_id ? "Selecteer team..." : "Kies eerst een afdeling"} />
+                              </SelectTrigger>
+                              <SelectContent>
+                                {teams.map(t => (
+                                  <SelectItem key={t.id} value={t.id}>{t.name}</SelectItem>
+                                ))}
+                              </SelectContent>
+                            </Select>
+                          </div>
+                          
+                          {/* Program */}
+                          <div className="space-y-2">
+                            <Label className="flex items-center gap-1">
+                              <Briefcase className="w-4 h-4" /> Programma (P&C) <span className="text-red-500">*</span>
+                            </Label>
+                            <Select value={project?.program_id || ''} onValueChange={(v) => updatePCField('program_id', v)}>
+                              <SelectTrigger data-testid="pc-program-select">
+                                <SelectValue placeholder="Selecteer programma..." />
+                              </SelectTrigger>
+                              <SelectContent>
+                                {programs.map(p => (
+                                  <SelectItem key={p.id} value={p.id}>{p.code ? `${p.code}: ` : ''}{p.name}</SelectItem>
+                                ))}
+                              </SelectContent>
+                            </Select>
+                          </div>
+                          
+                          {/* SubProgram (optional) */}
+                          <div className="space-y-2">
+                            <Label>Subprogramma (optioneel)</Label>
+                            <Select value={project?.subprogram_id || ''} onValueChange={(v) => updatePCField('subprogram_id', v)} disabled={!project?.program_id}>
+                              <SelectTrigger data-testid="pc-subprogram-select">
+                                <SelectValue placeholder={project?.program_id ? "Selecteer subprogramma..." : "Kies eerst een programma"} />
+                              </SelectTrigger>
+                              <SelectContent>
+                                {subPrograms.map(sp => (
+                                  <SelectItem key={sp.id} value={sp.id}>{sp.code ? `${sp.code}: ` : ''}{sp.name}</SelectItem>
+                                ))}
+                              </SelectContent>
+                            </Select>
+                          </div>
+                          
+                          {/* P&C Year */}
+                          <div className="space-y-2">
+                            <Label>P&C Jaar</Label>
+                            <Select value={String(project?.pc_year || '')} onValueChange={(v) => updatePCField('pc_year', parseInt(v))}>
+                              <SelectTrigger data-testid="pc-year-select">
+                                <SelectValue placeholder="Selecteer jaar..." />
+                              </SelectTrigger>
+                              <SelectContent>
+                                {[2024, 2025, 2026, 2027, 2028].map(y => (
+                                  <SelectItem key={y} value={String(y)}>{y}</SelectItem>
+                                ))}
+                              </SelectContent>
+                            </Select>
+                          </div>
+                          
+                          {/* P&C Type */}
+                          <div className="space-y-2">
+                            <Label>Type document</Label>
+                            <Select value={project?.pc_type || ''} onValueChange={(v) => updatePCField('pc_type', v)}>
+                              <SelectTrigger data-testid="pc-type-select">
+                                <SelectValue placeholder="Selecteer type..." />
+                              </SelectTrigger>
+                              <SelectContent>
+                                <SelectItem value="begroting">Begroting</SelectItem>
+                                <SelectItem value="jaarplan">Jaarplan</SelectItem>
+                                <SelectItem value="programma">Programmaplan</SelectItem>
+                                <SelectItem value="project">Projectplan</SelectItem>
+                              </SelectContent>
+                            </Select>
+                          </div>
+                        </div>
+                        
+                        {/* P&C Filled Info Display */}
+                        {pcStatus?.filled_info && Object.keys(pcStatus.filled_info).length > 0 && (
+                          <div className="bg-slate-50 rounded-lg p-4 mt-4">
+                            <h4 className="text-sm font-medium text-slate-700 mb-2">Huidige P&C koppeling:</h4>
+                            <div className="grid grid-cols-3 gap-2 text-sm">
+                              {pcStatus.filled_info.domain && <div><span className="text-slate-500">Domein:</span> {pcStatus.filled_info.domain}</div>}
+                              {pcStatus.filled_info.policy_field && <div><span className="text-slate-500">Beleidsveld:</span> {pcStatus.filled_info.policy_field}</div>}
+                              {pcStatus.filled_info.department && <div><span className="text-slate-500">Afdeling:</span> {pcStatus.filled_info.department}</div>}
+                              {pcStatus.filled_info.team && <div><span className="text-slate-500">Team:</span> {pcStatus.filled_info.team}</div>}
+                              {pcStatus.filled_info.program && <div><span className="text-slate-500">Programma:</span> {pcStatus.filled_info.program}</div>}
+                              {pcStatus.filled_info.subprogram && <div><span className="text-slate-500">Subprogramma:</span> {pcStatus.filled_info.subprogram}</div>}
+                            </div>
+                          </div>
+                        )}
+                      </div>
                     </div>
                   )}
 
