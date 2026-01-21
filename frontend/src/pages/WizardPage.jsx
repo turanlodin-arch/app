@@ -177,10 +177,25 @@ export default function WizardPage() {
         openPointsAPI.getByProject(projectId)
       ]);
       
-      setProject(projectRes.data);
-      setCurrentStep(projectRes.data.current_step || 1);
+      const proj = projectRes.data;
+      setProject(proj);
+      setCurrentStep(proj.current_step || 1);
       setOpenPoints(openPointsRes.data || []);
-      setCompletedSteps(projectRes.data.completed_steps || {});
+      setCompletedSteps(proj.completed_steps || {});
+      
+      // Load dependent P&C data if present
+      if (proj.domain_id) {
+        loadPolicyFields(proj.domain_id);
+      }
+      if (proj.department_id) {
+        loadTeams(proj.department_id);
+      }
+      if (proj.program_id) {
+        loadSubPrograms(proj.program_id);
+      }
+      
+      // Load P&C status
+      loadPCStatus();
       
       if (wizardRes.data.steps?.ambitie?.data) {
         setAmbitie(wizardRes.data.steps.ambitie.data.tekst || '');
