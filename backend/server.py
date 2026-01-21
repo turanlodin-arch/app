@@ -482,6 +482,16 @@ async def update_project(project_id: str, update_data: ProjectUpdate, user: dict
     update_dict = {k: v for k, v in update_data.model_dump().items() if v is not None}
     update_dict["updated_at"] = datetime.now(timezone.utc).isoformat()
     
+    # If P&C fields are being updated, recalculate alignment status
+    pc_field_names = ['domain_id', 'policy_field_id', 'department_id', 'program_id']
+    if any(f in update_dict for f in pc_field_names):
+        # Get current project to merge with updates
+        current = await db.projects.find_one({"id": project_id, "tenant_id": user["tenant_id"]})
+        if current:
+            merged = {**current, **update_dict}
+            pc_fields = [merged.get(f) for f in pc_field_names]
+            update_dict["pc_alignment_status"] = PC_ALIGNMENT_COMPLETE if all(pc_fields) else PC_ALIGNMENT_INCOMPLETE
+    
     result = await db.projects.find_one_and_update(
         {"id": project_id, "tenant_id": user["tenant_id"]},
         {"$set": update_dict},
