@@ -266,11 +266,11 @@ class TestGenerateMulti:
 
 
 class TestExportEndpoints:
-    """Tests for export endpoints"""
+    """Tests for export endpoints (POST method)"""
     
     def test_export_json(self, auth_headers):
         """Test exporting as JSON"""
-        response = requests.get(
+        response = requests.post(
             f"{BASE_URL}/api/generate/{TEST_PROJECT_ID}/export/management_summary/json",
             headers=auth_headers,
             timeout=90
@@ -283,7 +283,7 @@ class TestExportEndpoints:
     
     def test_export_docx(self, auth_headers):
         """Test exporting as DOCX"""
-        response = requests.get(
+        response = requests.post(
             f"{BASE_URL}/api/generate/{TEST_PROJECT_ID}/export/management_summary/docx",
             headers=auth_headers,
             timeout=90
@@ -299,7 +299,7 @@ class TestExportEndpoints:
     
     def test_export_xlsx(self, auth_headers):
         """Test exporting goal tree matrix as XLSX"""
-        response = requests.get(
+        response = requests.post(
             f"{BASE_URL}/api/generate/{TEST_PROJECT_ID}/export/goal_tree_matrix/xlsx",
             headers=auth_headers,
             timeout=90
@@ -313,7 +313,7 @@ class TestExportEndpoints:
     
     def test_export_invalid_format(self, auth_headers):
         """Test exporting with invalid format"""
-        response = requests.get(
+        response = requests.post(
             f"{BASE_URL}/api/generate/{TEST_PROJECT_ID}/export/management_summary/invalid",
             headers=auth_headers
         )
