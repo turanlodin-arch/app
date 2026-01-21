@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { projectsAPI, wizardAPI, outcomesAPI, strategicGoalsAPI, mechanismsAPI, yearGoalsAPI, interventionsAPI, indicatorsAPI, aiAPI, exportAPI, openPointsAPI } from '../lib/api';
+import { projectsAPI, wizardAPI, outcomesAPI, strategicGoalsAPI, mechanismsAPI, yearGoalsAPI, interventionsAPI, indicatorsAPI, aiAPI, exportAPI, openPointsAPI, adminAPI, pcAPI } from '../lib/api';
 import { cn, getValidationLabelColor } from '../lib/utils';
 import { Button } from '../components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '../components/ui/card';
@@ -19,7 +19,7 @@ import {
   ArrowLeft, ArrowRight, Save, TreeDeciduous, Sparkles, Check, AlertTriangle,
   XCircle, Plus, Trash2, Download, FileJson, Home, Loader2, CheckCircle2,
   RefreshCw, HelpCircle, FileText, Wand2, ShieldCheck, AlertCircle, Target,
-  Lightbulb, Calendar, Activity, BarChart3, CheckCheck, Lock
+  Lightbulb, Calendar, Activity, BarChart3, CheckCheck, Lock, Building2, Users, Briefcase
 } from 'lucide-react';
 import { toast } from 'sonner';
 
