@@ -1282,39 +1282,65 @@ export default function WizardPage() {
                   {/* Step I: Generate - NOW STEP 10 (LAST) */}
                   {currentStep === 10 && (
                     <div className="space-y-6 text-center py-8">
-                      <TreeDeciduous className="w-16 h-16 text-blue-900 mx-auto" />
-                      <h3 className="text-xl font-semibold">Genereer uw beleidsdocument</h3>
-                      <p className="text-slate-600 max-w-md mx-auto">Dit is de laatste stap. Genereer uw complete doelenboom en export naar PDF of JSON.</p>
+                      <Sparkles className="w-16 h-16 text-blue-900 mx-auto" />
+                      <h3 className="text-xl font-semibold">Generate Center</h3>
+                      <p className="text-slate-600 max-w-md mx-auto">
+                        Genereer meerdere outputs voor uw doelenboom: managementsamenvatting, begrotingstekst, projectplan, Excel-matrix en visualisaties.
+                      </p>
                       
-                      {exportReadiness && !exportReadiness.can_export && (
-                        <div className="bg-red-50 border border-red-200 rounded-lg p-4 text-left max-w-md mx-auto">
-                          <div className="flex items-center gap-2 text-red-700 mb-2"><XCircle className="w-5 h-5" /><span className="font-semibold">Export geblokkeerd</span></div>
-                          <ul className="text-sm text-red-600 space-y-1">{exportReadiness.warnings.map((w, i) => <li key={i}>• {w}</li>)}</ul>
+                      {/* Status Summary */}
+                      <div className="flex justify-center gap-4 py-4">
+                        <div className="text-center">
+                          <div className="text-2xl font-bold text-blue-900">{outcomes.length}</div>
+                          <div className="text-xs text-slate-500">Outcomes</div>
                         </div>
-                      )}
-                      
-                      <div className="flex justify-center gap-4">
-                        <Button variant="outline" onClick={checkExportReadiness}><ShieldCheck className="w-4 h-4 mr-2" />Check Gereedheid</Button>
-                        <Button onClick={generateDocument} disabled={generating} className="bg-blue-900 hover:bg-blue-800" size="lg">
-                          {generating ? <><Loader2 className="w-4 h-4 mr-2 animate-spin" />Genereren...</> : <><Sparkles className="w-4 h-4 mr-2" />Document Genereren</>}
-                        </Button>
+                        <div className="text-center">
+                          <div className="text-2xl font-bold text-purple-900">{Object.values(strategicGoals).flat().length}</div>
+                          <div className="text-xs text-slate-500">Strat. Doelen</div>
+                        </div>
+                        <div className="text-center">
+                          <div className={`text-2xl font-bold ${openPoints.filter(p => p.status === 'open').length > 0 ? 'text-amber-600' : 'text-green-600'}`}>
+                            {openPoints.filter(p => p.status === 'open').length}
+                          </div>
+                          <div className="text-xs text-slate-500">Open Punten</div>
+                        </div>
                       </div>
                       
-                      {generatedDoc && (
-                        <div className="space-y-4 mt-8 text-left">
-                          <Separator />
-                          <Card><CardHeader><CardTitle>Managementsamenvatting</CardTitle></CardHeader><CardContent><p className="whitespace-pre-wrap">{typeof generatedDoc.executive_summary === 'string' ? generatedDoc.executive_summary : JSON.stringify(generatedDoc.executive_summary, null, 2)}</p></CardContent></Card>
-                          
-                          {generatedDoc.goal_tree && Object.keys(generatedDoc.goal_tree).length > 0 && (
-                            <Card><CardHeader><CardTitle>Doelenboom</CardTitle></CardHeader><CardContent><pre className="text-sm bg-slate-50 p-4 rounded-lg overflow-auto max-h-64">{JSON.stringify(generatedDoc.goal_tree, null, 2)}</pre></CardContent></Card>
-                          )}
-                          
-                          <div className="flex justify-center gap-4 pt-4">
-                            <Button onClick={exportJson} size="lg"><FileJson className="w-4 h-4 mr-2" />Export JSON</Button>
-                            <Button onClick={exportPdf} className="bg-blue-900 hover:bg-blue-800" size="lg"><Download className="w-4 h-4 mr-2" />Export PDF</Button>
+                      {/* Open Points Warning */}
+                      {openPoints.filter(p => p.status === 'open').length > 0 && (
+                        <div className="bg-amber-50 border border-amber-200 rounded-lg p-4 text-left max-w-md mx-auto">
+                          <div className="flex items-center gap-2 text-amber-700 mb-2">
+                            <AlertTriangle className="w-5 h-5" />
+                            <span className="font-semibold">{openPoints.filter(p => p.status === 'open').length} open punten</span>
                           </div>
+                          <p className="text-sm text-amber-600">U kunt gewoon genereren. Open punten worden zichtbaar meegenomen in de output.</p>
+                          <Button variant="link" onClick={() => updateStep(9)} className="text-amber-700 p-0 h-auto mt-1">
+                            → Ga naar Open Punten
+                          </Button>
                         </div>
                       )}
+                      
+                      {/* Action Buttons */}
+                      <div className="flex flex-col items-center gap-4 pt-4">
+                        <Button 
+                          onClick={() => navigate(`/generate/${projectId}`)} 
+                          className="bg-blue-900 hover:bg-blue-800" 
+                          size="lg"
+                          data-testid="open-generate-center-btn"
+                        >
+                          <Sparkles className="w-4 h-4 mr-2" />
+                          Open Generate Center
+                        </Button>
+                        
+                        <div className="flex gap-3">
+                          <Button variant="outline" onClick={exportJson}>
+                            <FileJson className="w-4 h-4 mr-2" />Export JSON
+                          </Button>
+                          <Button variant="outline" onClick={exportPdf}>
+                            <Download className="w-4 h-4 mr-2" />Export Basis PDF
+                          </Button>
+                        </div>
+                      </div>
                     </div>
                   )}
                 </CardContent>
