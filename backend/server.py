@@ -77,6 +77,16 @@ class ProjectCreate(BaseModel):
     periode: str
     doelgroepen: str
     probleemschets: str
+    # P&C metadata (optional at creation, required for full P&C alignment)
+    domain_id: Optional[str] = None
+    policy_field_id: Optional[str] = None
+    department_id: Optional[str] = None
+    team_id: Optional[str] = None
+    program_id: Optional[str] = None
+    subprogram_id: Optional[str] = None
+    pc_year: Optional[int] = None
+    pc_type: Optional[Literal["begroting", "jaarplan", "programma", "project"]] = None
+    pc_relations: Optional[List[str]] = None
 
 class ProjectUpdate(BaseModel):
     titel: Optional[str] = None
@@ -86,6 +96,16 @@ class ProjectUpdate(BaseModel):
     probleemschets: Optional[str] = None
     status: Optional[Literal["concept", "in_progress", "completed"]] = None
     completed_steps: Optional[Dict[str, bool]] = None
+    # P&C metadata
+    domain_id: Optional[str] = None
+    policy_field_id: Optional[str] = None
+    department_id: Optional[str] = None
+    team_id: Optional[str] = None
+    program_id: Optional[str] = None
+    subprogram_id: Optional[str] = None
+    pc_year: Optional[int] = None
+    pc_type: Optional[Literal["begroting", "jaarplan", "programma", "project"]] = None
+    pc_relations: Optional[List[str]] = None
 
 class ProjectResponse(BaseModel):
     id: str
@@ -100,6 +120,17 @@ class ProjectResponse(BaseModel):
     current_step: int
     step_statuses: Optional[Dict[str, str]] = None
     completed_steps: Optional[Dict[str, bool]] = None
+    # P&C metadata
+    domain_id: Optional[str] = None
+    policy_field_id: Optional[str] = None
+    department_id: Optional[str] = None
+    team_id: Optional[str] = None
+    program_id: Optional[str] = None
+    subprogram_id: Optional[str] = None
+    pc_year: Optional[int] = None
+    pc_type: Optional[str] = None
+    pc_relations: Optional[List[str]] = None
+    pc_alignment_status: Optional[str] = None
     created_at: str
     updated_at: str
 
