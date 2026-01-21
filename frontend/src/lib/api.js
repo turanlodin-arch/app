@@ -169,4 +169,31 @@ export const pcAPI = {
   getProjectStatus: (projectId) => api.get(`/projects/${projectId}/pc-status`),
 };
 
+// Generate Center API
+export const generateAPI = {
+  // Get generation status
+  getStatus: (projectId) => api.get(`/generate/${projectId}/status`),
+  
+  // Generate multiple outputs
+  generateMulti: (data) => api.post('/generate/multi', data),
+  
+  // Export specific output
+  exportOutput: (projectId, outputType, format) => 
+    api.get(`/generate/${projectId}/export/${outputType}/${format}`, {
+      responseType: format === 'json' ? 'json' : 'blob'
+    }),
+  
+  // Export as PDF
+  exportPdf: (projectId, outputType) => 
+    api.get(`/generate/${projectId}/export/${outputType}/pdf`, { responseType: 'blob' }),
+  
+  // Export as DOCX
+  exportDocx: (projectId, outputType) => 
+    api.get(`/generate/${projectId}/export/${outputType}/docx`, { responseType: 'blob' }),
+  
+  // Export as XLSX
+  exportXlsx: (projectId) => 
+    api.get(`/generate/${projectId}/export/goal_tree_matrix/xlsx`, { responseType: 'blob' }),
+};
+
 export default api;
