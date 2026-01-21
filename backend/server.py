@@ -1550,11 +1550,315 @@ async def export_json(project_id: str, user: dict = Depends(get_current_user)):
 async def get_step_hints():
     return STEP_HINTS
 
+# ============== ADMIN: P&C REFERENCE DATA ==============
+
+# --- Domains ---
+@api_router.get("/admin/domains", response_model=List[DomainResponse])
+async def get_domains(user: dict = Depends(get_current_user)):
+    domains = await db.domains.find({"tenant_id": user["tenant_id"]}, {"_id": 0}).sort("order", 1).to_list(100)
+    return [DomainResponse(**d) for d in domains]
+
+@api_router.post("/admin/domains", response_model=DomainResponse)
+async def create_domain(data: DomainCreate, user: dict = Depends(get_current_user)):
+    domain_id = str(uuid.uuid4())
+    now = datetime.now(timezone.utc).isoformat()
+    doc = {"id": domain_id, "tenant_id": user["tenant_id"], **data.model_dump(), "created_at": now}
+    await db.domains.insert_one(doc)
+    return DomainResponse(**{k: v for k, v in doc.items() if k != "_id"})
+
+@api_router.delete("/admin/domains/{domain_id}")
+async def delete_domain(domain_id: str, user: dict = Depends(get_current_user)):
+    result = await db.domains.delete_one({"id": domain_id, "tenant_id": user["tenant_id"]})
+    if result.deleted_count == 0:
+        raise HTTPException(status_code=404, detail="Domein niet gevonden")
+    # Also delete related policy fields
+    await db.policy_fields.delete_many({"domain_id": domain_id, "tenant_id": user["tenant_id"]})
+    return {"message": "Domein verwijderd"}
+
+# --- Policy Fields ---
+@api_router.get("/admin/policy-fields", response_model=List[PolicyFieldResponse])
+async def get_policy_fields(domain_id: Optional[str] = None, user: dict = Depends(get_current_user)):
+    query = {"tenant_id": user["tenant_id"]}
+    if domain_id:
+        query["domain_id"] = domain_id
+    fields = await db.policy_fields.find(query, {"_id": 0}).sort("order", 1).to_list(200)
+    return [PolicyFieldResponse(**f) for f in fields]
+
+@api_router.post("/admin/policy-fields", response_model=PolicyFieldResponse)
+async def create_policy_field(data: PolicyFieldCreate, user: dict = Depends(get_current_user)):
+    field_id = str(uuid.uuid4())
+    now = datetime.now(timezone.utc).isoformat()
+    doc = {"id": field_id, "tenant_id": user["tenant_id"], **data.model_dump(), "created_at": now}
+    await db.policy_fields.insert_one(doc)
+    return PolicyFieldResponse(**{k: v for k, v in doc.items() if k != "_id"})
+
+@api_router.delete("/admin/policy-fields/{field_id}")
+async def delete_policy_field(field_id: str, user: dict = Depends(get_current_user)):
+    result = await db.policy_fields.delete_one({"id": field_id, "tenant_id": user["tenant_id"]})
+    if result.deleted_count == 0:
+        raise HTTPException(status_code=404, detail="Beleidsveld niet gevonden")
+    return {"message": "Beleidsveld verwijderd"}
+
+# --- Departments ---
+@api_router.get("/admin/departments", response_model=List[DepartmentResponse])
+async def get_departments(user: dict = Depends(get_current_user)):
+    depts = await db.departments.find({"tenant_id": user["tenant_id"]}, {"_id": 0}).sort("order", 1).to_list(100)
+    return [DepartmentResponse(**d) for d in depts]
+
+@api_router.post("/admin/departments", response_model=DepartmentResponse)
+async def create_department(data: DepartmentCreate, user: dict = Depends(get_current_user)):
+    dept_id = str(uuid.uuid4())
+    now = datetime.now(timezone.utc).isoformat()
+    doc = {"id": dept_id, "tenant_id": user["tenant_id"], **data.model_dump(), "created_at": now}
+    await db.departments.insert_one(doc)
+    return DepartmentResponse(**{k: v for k, v in doc.items() if k != "_id"})
+
+@api_router.delete("/admin/departments/{dept_id}")
+async def delete_department(dept_id: str, user: dict = Depends(get_current_user)):
+    result = await db.departments.delete_one({"id": dept_id, "tenant_id": user["tenant_id"]})
+    if result.deleted_count == 0:
+        raise HTTPException(status_code=404, detail="Afdeling niet gevonden")
+    await db.teams.delete_many({"department_id": dept_id, "tenant_id": user["tenant_id"]})
+    return {"message": "Afdeling verwijderd"}
+
+# --- Teams ---
+@api_router.get("/admin/teams", response_model=List[TeamResponse])
+async def get_teams(department_id: Optional[str] = None, user: dict = Depends(get_current_user)):
+    query = {"tenant_id": user["tenant_id"]}
+    if department_id:
+        query["department_id"] = department_id
+    teams = await db.teams.find(query, {"_id": 0}).sort("order", 1).to_list(200)
+    return [TeamResponse(**t) for t in teams]
+
+@api_router.post("/admin/teams", response_model=TeamResponse)
+async def create_team(data: TeamCreate, user: dict = Depends(get_current_user)):
+    team_id = str(uuid.uuid4())
+    now = datetime.now(timezone.utc).isoformat()
+    doc = {"id": team_id, "tenant_id": user["tenant_id"], **data.model_dump(), "created_at": now}
+    await db.teams.insert_one(doc)
+    return TeamResponse(**{k: v for k, v in doc.items() if k != "_id"})
+
+@api_router.delete("/admin/teams/{team_id}")
+async def delete_team(team_id: str, user: dict = Depends(get_current_user)):
+    result = await db.teams.delete_one({"id": team_id, "tenant_id": user["tenant_id"]})
+    if result.deleted_count == 0:
+        raise HTTPException(status_code=404, detail="Team niet gevonden")
+    return {"message": "Team verwijderd"}
+
+# --- Programs ---
+@api_router.get("/admin/programs", response_model=List[ProgramResponse])
+async def get_programs(user: dict = Depends(get_current_user)):
+    progs = await db.programs.find({"tenant_id": user["tenant_id"]}, {"_id": 0}).sort("order", 1).to_list(100)
+    return [ProgramResponse(**p) for p in progs]
+
+@api_router.post("/admin/programs", response_model=ProgramResponse)
+async def create_program(data: ProgramCreate, user: dict = Depends(get_current_user)):
+    prog_id = str(uuid.uuid4())
+    now = datetime.now(timezone.utc).isoformat()
+    doc = {"id": prog_id, "tenant_id": user["tenant_id"], **data.model_dump(), "created_at": now}
+    await db.programs.insert_one(doc)
+    return ProgramResponse(**{k: v for k, v in doc.items() if k != "_id"})
+
+@api_router.delete("/admin/programs/{prog_id}")
+async def delete_program(prog_id: str, user: dict = Depends(get_current_user)):
+    result = await db.programs.delete_one({"id": prog_id, "tenant_id": user["tenant_id"]})
+    if result.deleted_count == 0:
+        raise HTTPException(status_code=404, detail="Programma niet gevonden")
+    await db.subprograms.delete_many({"program_id": prog_id, "tenant_id": user["tenant_id"]})
+    return {"message": "Programma verwijderd"}
+
+# --- SubPrograms ---
+@api_router.get("/admin/subprograms", response_model=List[SubProgramResponse])
+async def get_subprograms(program_id: Optional[str] = None, user: dict = Depends(get_current_user)):
+    query = {"tenant_id": user["tenant_id"]}
+    if program_id:
+        query["program_id"] = program_id
+    subs = await db.subprograms.find(query, {"_id": 0}).sort("order", 1).to_list(200)
+    return [SubProgramResponse(**s) for s in subs]
+
+@api_router.post("/admin/subprograms", response_model=SubProgramResponse)
+async def create_subprogram(data: SubProgramCreate, user: dict = Depends(get_current_user)):
+    sub_id = str(uuid.uuid4())
+    now = datetime.now(timezone.utc).isoformat()
+    doc = {"id": sub_id, "tenant_id": user["tenant_id"], **data.model_dump(), "created_at": now}
+    await db.subprograms.insert_one(doc)
+    return SubProgramResponse(**{k: v for k, v in doc.items() if k != "_id"})
+
+@api_router.delete("/admin/subprograms/{sub_id}")
+async def delete_subprogram(sub_id: str, user: dict = Depends(get_current_user)):
+    result = await db.subprograms.delete_one({"id": sub_id, "tenant_id": user["tenant_id"]})
+    if result.deleted_count == 0:
+        raise HTTPException(status_code=404, detail="Subprogramma niet gevonden")
+    return {"message": "Subprogramma verwijderd"}
+
+# --- Seed Data ---
+class SeedDataRequest(BaseModel):
+    include_seed_data: bool = True
+
+@api_router.post("/admin/seed-data")
+async def seed_reference_data(request: SeedDataRequest, user: dict = Depends(get_current_user)):
+    """Seed the database with standard Dutch municipal reference data"""
+    if not request.include_seed_data:
+        return {"message": "Geen seeddata geladen", "seeded": False}
+    
+    tenant_id = user["tenant_id"]
+    now = datetime.now(timezone.utc).isoformat()
+    
+    # Check if already seeded
+    existing = await db.domains.find_one({"tenant_id": tenant_id})
+    if existing:
+        return {"message": "Referentiedata bestaat al voor deze tenant", "seeded": False}
+    
+    domain_map = {}
+    dept_map = {}
+    prog_map = {}
+    
+    # Seed Domains
+    for d in SEED_DOMAINS:
+        domain_id = str(uuid.uuid4())
+        domain_map[d["name"]] = domain_id
+        await db.domains.insert_one({"id": domain_id, "tenant_id": tenant_id, **d, "created_at": now})
+    
+    # Seed Policy Fields
+    for domain_name, fields in SEED_POLICY_FIELDS.items():
+        domain_id = domain_map.get(domain_name)
+        if domain_id:
+            for f in fields:
+                field_id = str(uuid.uuid4())
+                await db.policy_fields.insert_one({
+                    "id": field_id, "tenant_id": tenant_id, "domain_id": domain_id, **f, "created_at": now
+                })
+    
+    # Seed Departments
+    for d in SEED_DEPARTMENTS:
+        dept_id = str(uuid.uuid4())
+        dept_map[d["name"]] = dept_id
+        await db.departments.insert_one({"id": dept_id, "tenant_id": tenant_id, **d, "created_at": now})
+    
+    # Seed Teams
+    for dept_name, teams in SEED_TEAMS.items():
+        dept_id = dept_map.get(dept_name)
+        if dept_id:
+            for t in teams:
+                team_id = str(uuid.uuid4())
+                await db.teams.insert_one({
+                    "id": team_id, "tenant_id": tenant_id, "department_id": dept_id, **t, "created_at": now
+                })
+    
+    # Seed Programs
+    for p in SEED_PROGRAMS:
+        prog_id = str(uuid.uuid4())
+        prog_map[p["name"]] = prog_id
+        await db.programs.insert_one({"id": prog_id, "tenant_id": tenant_id, **p, "created_at": now})
+    
+    # Seed SubPrograms
+    for prog_name, subs in SEED_SUBPROGRAMS.items():
+        prog_id = prog_map.get(prog_name)
+        if prog_id:
+            for s in subs:
+                sub_id = str(uuid.uuid4())
+                await db.subprograms.insert_one({
+                    "id": sub_id, "tenant_id": tenant_id, "program_id": prog_id, **s, "created_at": now
+                })
+    
+    logger.info(f"Seeded reference data for tenant {tenant_id}")
+    return {
+        "message": "Referentiedata geladen",
+        "seeded": True,
+        "counts": {
+            "domains": len(SEED_DOMAINS),
+            "policy_fields": sum(len(v) for v in SEED_POLICY_FIELDS.values()),
+            "departments": len(SEED_DEPARTMENTS),
+            "teams": sum(len(v) for v in SEED_TEAMS.values()),
+            "programs": len(SEED_PROGRAMS),
+            "subprograms": sum(len(v) for v in SEED_SUBPROGRAMS.values())
+        }
+    }
+
+# --- Migration: Add P&C fields to existing projects ---
+@api_router.post("/admin/migrate-projects")
+async def migrate_projects_pc_fields(user: dict = Depends(get_current_user)):
+    """Add P&C fields to existing projects that don't have them"""
+    result = await db.projects.update_many(
+        {"tenant_id": user["tenant_id"], "pc_alignment_status": {"$exists": False}},
+        {"$set": {
+            "domain_id": None,
+            "policy_field_id": None,
+            "department_id": None,
+            "team_id": None,
+            "program_id": None,
+            "subprogram_id": None,
+            "pc_year": None,
+            "pc_type": None,
+            "pc_relations": [],
+            "pc_alignment_status": PC_ALIGNMENT_INCOMPLETE
+        }}
+    )
+    return {
+        "message": f"Migratie voltooid",
+        "migrated_projects": result.modified_count
+    }
+
+# --- P&C Alignment Check ---
+@api_router.get("/projects/{project_id}/pc-status")
+async def get_project_pc_status(project_id: str, user: dict = Depends(get_current_user)):
+    """Get detailed P&C alignment status for a project"""
+    project = await db.projects.find_one(
+        {"id": project_id, "tenant_id": user["tenant_id"]},
+        {"_id": 0}
+    )
+    if not project:
+        raise HTTPException(status_code=404, detail="Project niet gevonden")
+    
+    missing_fields = []
+    pc_field_labels = {
+        "domain_id": "Domein",
+        "policy_field_id": "Beleidsveld",
+        "department_id": "Afdeling",
+        "program_id": "Programma"
+    }
+    
+    for field, label in pc_field_labels.items():
+        if not project.get(field):
+            missing_fields.append(label)
+    
+    # Get names for filled fields
+    filled_info = {}
+    if project.get("domain_id"):
+        domain = await db.domains.find_one({"id": project["domain_id"]}, {"_id": 0, "name": 1})
+        filled_info["domain"] = domain["name"] if domain else "Onbekend"
+    if project.get("policy_field_id"):
+        pf = await db.policy_fields.find_one({"id": project["policy_field_id"]}, {"_id": 0, "name": 1})
+        filled_info["policy_field"] = pf["name"] if pf else "Onbekend"
+    if project.get("department_id"):
+        dept = await db.departments.find_one({"id": project["department_id"]}, {"_id": 0, "name": 1})
+        filled_info["department"] = dept["name"] if dept else "Onbekend"
+    if project.get("team_id"):
+        team = await db.teams.find_one({"id": project["team_id"]}, {"_id": 0, "name": 1})
+        filled_info["team"] = team["name"] if team else "Onbekend"
+    if project.get("program_id"):
+        prog = await db.programs.find_one({"id": project["program_id"]}, {"_id": 0, "name": 1})
+        filled_info["program"] = prog["name"] if prog else "Onbekend"
+    if project.get("subprogram_id"):
+        sub = await db.subprograms.find_one({"id": project["subprogram_id"]}, {"_id": 0, "name": 1})
+        filled_info["subprogram"] = sub["name"] if sub else "Onbekend"
+    
+    return {
+        "project_id": project_id,
+        "pc_alignment_status": project.get("pc_alignment_status", PC_ALIGNMENT_INCOMPLETE),
+        "is_complete": len(missing_fields) == 0,
+        "missing_fields": missing_fields,
+        "filled_info": filled_info,
+        "pc_year": project.get("pc_year"),
+        "pc_type": project.get("pc_type"),
+        "pc_relations": project.get("pc_relations", [])
+    }
+
 # ============== HEALTH CHECK ==============
 
 @api_router.get("/")
 async def root():
-    return {"message": "Policy Goal-Tree Wizard API", "version": "2.0.0"}
+    return {"message": "Policy Goal-Tree Wizard API", "version": "3.0.0"}
 
 @api_router.get("/health")
 async def health():
