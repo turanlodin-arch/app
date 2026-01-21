@@ -1336,13 +1336,652 @@ Geef output als JSON met:
         logger.error(f"AI Generate error: {e}")
         raise HTTPException(status_code=500, detail="Document generator tijdelijk niet beschikbaar")
 
-# ============== PDF EXPORT ==============
+# ============== GENERATE CENTER ==============
 
-@api_router.get("/export/{project_id}/pdf")
-async def export_pdf(project_id: str, user: dict = Depends(get_current_user)):
-    project = await db.projects.find_one({"id": project_id, "tenant_id": user["tenant_id"]}, {"_id": 0})
+async def get_project_full_data(project_id: str, tenant_id: str) -> dict:
+    """Get all project data for generation"""
+    project = await db.projects.find_one({"id": project_id, "tenant_id": tenant_id}, {"_id": 0})
     if not project:
+        return None
+    
+    # Get wizard data
+    wizard_steps = await db.wizard_steps.find({"project_id": project_id}, {"_id": 0}).to_list(20)
+    wizard_data = {step["step_key"]: step.get("data", {}) for step in wizard_steps}
+    
+    # Get outcomes
+    outcomes = await db.outcomes.find({"project_id": project_id}, {"_id": 0}).to_list(50)
+    outcome_ids = [o["id"] for o in outcomes]
+    
+    # Get strategic goals
+    strategic_goals_list = await db.strategic_goals.find({"outcome_id": {"$in": outcome_ids}}, {"_id": 0}).to_list(100)
+    strategic_goals = {}
+    for o in outcomes:
+        strategic_goals[o["id"]] = [g for g in strategic_goals_list if g["outcome_id"] == o["id"]]
+    
+    # Get mechanisms
+    sg_ids = [g["id"] for g in strategic_goals_list]
+    mechanisms_list = await db.mechanisms.find({"strategic_goal_id": {"$in": sg_ids}}, {"_id": 0}).to_list(200)
+    mechanisms = {}
+    for sg in strategic_goals_list:
+        mechanisms[sg["id"]] = [m for m in mechanisms_list if m["strategic_goal_id"] == sg["id"]]
+    
+    # Get year goals
+    year_goals_list = await db.year_goals.find({"strategic_goal_id": {"$in": sg_ids}}, {"_id": 0}).to_list(200)
+    year_goals = {}
+    for sg in strategic_goals_list:
+        year_goals[sg["id"]] = [yg for yg in year_goals_list if yg["strategic_goal_id"] == sg["id"]]
+    
+    # Get interventions
+    yg_ids = [yg["id"] for yg in year_goals_list]
+    interventions_list = await db.interventions.find({"year_goal_id": {"$in": yg_ids}}, {"_id": 0}).to_list(500)
+    interventions = {}
+    for yg in year_goals_list:
+        interventions[yg["id"]] = [i for i in interventions_list if i["year_goal_id"] == yg["id"]]
+    
+    # Get indicators
+    indicators_list = await db.indicators.find({"year_goal_id": {"$in": yg_ids}}, {"_id": 0}).to_list(500)
+    indicators = {}
+    for yg in year_goals_list:
+        indicators[yg["id"]] = [ind for ind in indicators_list if ind["year_goal_id"] == yg["id"]]
+    
+    # Get open points
+    open_points = await db.open_points.find({"project_id": project_id}, {"_id": 0}).to_list(200)
+    
+    # Get P&C reference data names
+    pc_context = {}
+    if project.get("domain_id"):
+        d = await db.domains.find_one({"id": project["domain_id"]}, {"_id": 0, "name": 1})
+        pc_context["domain"] = d["name"] if d else None
+    if project.get("policy_field_id"):
+        pf = await db.policy_fields.find_one({"id": project["policy_field_id"]}, {"_id": 0, "name": 1})
+        pc_context["policy_field"] = pf["name"] if pf else None
+    if project.get("department_id"):
+        dept = await db.departments.find_one({"id": project["department_id"]}, {"_id": 0, "name": 1})
+        pc_context["department"] = dept["name"] if dept else None
+    if project.get("team_id"):
+        team = await db.teams.find_one({"id": project["team_id"]}, {"_id": 0, "name": 1})
+        pc_context["team"] = team["name"] if team else None
+    if project.get("program_id"):
+        prog = await db.programs.find_one({"id": project["program_id"]}, {"_id": 0, "name": 1, "code": 1})
+        pc_context["program"] = f"{prog.get('code', '')}: {prog['name']}" if prog else None
+    if project.get("subprogram_id"):
+        sub = await db.subprograms.find_one({"id": project["subprogram_id"]}, {"_id": 0, "name": 1, "code": 1})
+        pc_context["subprogram"] = f"{sub.get('code', '')}: {sub['name']}" if sub else None
+    
+    return {
+        "project": project,
+        "wizard_data": wizard_data,
+        "outcomes": outcomes,
+        "strategic_goals": strategic_goals,
+        "strategic_goals_list": strategic_goals_list,
+        "mechanisms": mechanisms,
+        "year_goals": year_goals,
+        "year_goals_list": year_goals_list,
+        "interventions": interventions,
+        "interventions_list": interventions_list,
+        "indicators": indicators,
+        "indicators_list": indicators_list,
+        "open_points": open_points,
+        "pc_context": pc_context
+    }
+
+def format_project_context(data: dict) -> str:
+    """Format project context for AI prompts"""
+    p = data["project"]
+    return f"""Titel: {p.get('titel', 'Onbekend')}
+Domein: {p.get('domein', 'Onbekend')}
+Periode: {p.get('periode', 'Onbekend')}
+Doelgroepen: {p.get('doelgroepen', 'Onbekend')}
+Probleemschets: {p.get('probleemschets', 'Niet ingevuld')}"""
+
+def format_outcomes(outcomes: list) -> str:
+    if not outcomes:
+        return "Geen outcomes gedefinieerd."
+    return "\n".join([f"- {o['statement']} (Doelgroep: {o.get('doelgroep', '?')}, Termijn: {o.get('termijn', '?')})" for o in outcomes])
+
+def format_strategic_goals(strategic_goals: dict, outcomes: list) -> str:
+    if not any(strategic_goals.values()):
+        return "Geen strategische doelen gedefinieerd."
+    lines = []
+    for o in outcomes:
+        goals = strategic_goals.get(o["id"], [])
+        if goals:
+            lines.append(f"\nBij outcome '{o['statement'][:50]}...':")
+            for g in goals:
+                lines.append(f"  - {g['statement']}")
+    return "\n".join(lines) if lines else "Geen strategische doelen."
+
+def format_year_goals_interventions(year_goals: dict, interventions: dict, strategic_goals_list: list) -> str:
+    lines = []
+    for sg in strategic_goals_list:
+        ygs = year_goals.get(sg["id"], [])
+        for yg in ygs:
+            lines.append(f"\nJaardoel ({yg.get('year', '?')}): {yg['statement']}")
+            ints = interventions.get(yg["id"], [])
+            for i in ints:
+                owner = f"{i.get('owner', '?')}" if i.get('owner') else "Eigenaar onbekend"
+                budget = f", Budget: {i.get('budget_tag', '?')}" if i.get('budget_tag') else ""
+                lines.append(f"  - Interventie: {i['statement']} ({owner}{budget})")
+    return "\n".join(lines) if lines else "Geen jaardoelen of interventies gedefinieerd."
+
+def format_indicators(indicators: dict, year_goals_list: list) -> str:
+    lines = []
+    for yg in year_goals_list:
+        inds = indicators.get(yg["id"], [])
+        for ind in inds:
+            lines.append(f"- {ind.get('definition', 'Onbekend')} (Type: {ind.get('indicator_type', '?')}, Eenheid: {ind.get('unit', '?')}, Bron: {ind.get('source', '?')}, Frequentie: {ind.get('frequency', '?')})")
+    return "\n".join(lines) if lines else "Geen indicatoren gedefinieerd."
+
+def format_mechanisms(mechanisms: dict, strategic_goals_list: list) -> str:
+    lines = []
+    for sg in strategic_goals_list:
+        mechs = mechanisms.get(sg["id"], [])
+        for m in mechs:
+            lines.append(f"- {m['statement']}")
+            if m.get('assumptions'):
+                lines.append(f"  Aannames: {m['assumptions']}")
+            if m.get('risks'):
+                lines.append(f"  Risico's: {m['risks']}")
+    return "\n".join(lines) if lines else "Geen mechanismen gedefinieerd."
+
+def format_open_points(open_points: list) -> str:
+    open_pts = [p for p in open_points if p.get("status") == "open"]
+    if not open_pts:
+        return "Geen openstaande punten."
+    return "\n".join([f"- [{p.get('severity', 'MEDIUM')}] {p.get('title', 'Onbekend')}: {p.get('question', '')}" for p in open_pts[:10]])
+
+@api_router.post("/generate/multi", response_model=GenerateResponse)
+async def generate_multi_output(request: GenerateRequest, user: dict = Depends(get_current_user)):
+    """Generate multiple output types for a project"""
+    data = await get_project_full_data(request.project_id, user["tenant_id"])
+    if not data:
         raise HTTPException(status_code=404, detail="Project niet gevonden")
+    
+    outputs = {}
+    open_points_remaining = [p for p in data["open_points"] if p.get("status") == "open"]
+    
+    # Prepare common context
+    project_context = format_project_context(data)
+    ambitie = data["wizard_data"].get("ambitie", {}).get("tekst", "Niet ingevuld")
+    outcomes_text = format_outcomes(data["outcomes"])
+    strategic_goals_text = format_strategic_goals(data["strategic_goals"], data["outcomes"])
+    year_goals_interventions_text = format_year_goals_interventions(
+        data["year_goals"], data["interventions"], data["strategic_goals_list"]
+    )
+    indicators_text = format_indicators(data["indicators"], data["year_goals_list"])
+    mechanisms_text = format_mechanisms(data["mechanisms"], data["strategic_goals_list"])
+    open_points_text = format_open_points(data["open_points"])
+    pc = data["pc_context"]
+    
+    # Generate each requested output
+    for output_type in request.output_types:
+        try:
+            if output_type == "management_summary":
+                prompt = MANAGEMENT_SUMMARY_PROMPT.format(
+                    project_context=project_context,
+                    ambitie=ambitie,
+                    outcomes=outcomes_text,
+                    strategic_goals=strategic_goals_text,
+                    year_goals_interventions=year_goals_interventions_text,
+                    indicators=indicators_text,
+                    open_points=open_points_text,
+                    tone=request.tone,
+                    detail_level=request.detail_level
+                )
+                
+                chat = LlmChat(api_key=os.environ.get("EMERGENT_API_KEY"))
+                response = await chat.send_async(UserMessage(prompt))
+                
+                outputs["management_summary"] = OutputResult(
+                    type="management_summary",
+                    status="success",
+                    markdown=response,
+                    html=markdown.markdown(response),
+                    open_points_used=[p["id"] for p in open_points_remaining[:5]],
+                    warnings=[]
+                )
+            
+            elif output_type == "budget_policy_text":
+                prompt = BUDGET_POLICY_PROMPT.format(
+                    project_context=project_context,
+                    domain=pc.get("domain", "Niet gekoppeld"),
+                    program=pc.get("program", "Niet gekoppeld"),
+                    subprogram=pc.get("subprogram", "Niet gekoppeld"),
+                    policy_field=pc.get("policy_field", "Niet gekoppeld"),
+                    department=pc.get("department", "Niet gekoppeld"),
+                    pc_year=data["project"].get("pc_year", "Onbekend"),
+                    ambitie=ambitie,
+                    outcomes=outcomes_text,
+                    strategic_goals=strategic_goals_text,
+                    year_goals_interventions=year_goals_interventions_text,
+                    indicators=indicators_text,
+                    open_points=open_points_text,
+                    tone=request.tone,
+                    detail_level=request.detail_level
+                )
+                
+                chat = LlmChat(api_key=os.environ.get("EMERGENT_API_KEY"))
+                response = await chat.send_async(UserMessage(prompt))
+                
+                outputs["budget_policy_text"] = OutputResult(
+                    type="budget_policy_text",
+                    status="success",
+                    markdown=response,
+                    html=markdown.markdown(response),
+                    data={"pc_blocks": {
+                        "programma": pc.get("program"),
+                        "jaarplan": f"Jaarplan {data['project'].get('pc_year', '')}",
+                        "begroting": pc.get("domain")
+                    }},
+                    open_points_used=[p["id"] for p in open_points_remaining[:5]],
+                    warnings=[] if pc.get("program") else ["P&C koppeling incompleet"]
+                )
+            
+            elif output_type == "project_program_plan":
+                prompt = PROJECT_PLAN_PROMPT.format(
+                    project_context=project_context,
+                    ambitie=ambitie,
+                    outcomes=outcomes_text,
+                    strategic_goals=strategic_goals_text,
+                    year_goals_interventions=year_goals_interventions_text,
+                    indicators=indicators_text,
+                    mechanisms=mechanisms_text,
+                    open_points=open_points_text,
+                    tone=request.tone,
+                    detail_level=request.detail_level
+                )
+                
+                chat = LlmChat(api_key=os.environ.get("EMERGENT_API_KEY"))
+                response = await chat.send_async(UserMessage(prompt))
+                
+                outputs["project_program_plan"] = OutputResult(
+                    type="project_program_plan",
+                    status="success",
+                    markdown=response,
+                    html=markdown.markdown(response),
+                    open_points_used=[p["id"] for p in open_points_remaining[:5]],
+                    warnings=[]
+                )
+            
+            elif output_type == "goal_tree_matrix":
+                # Generate Excel data structure
+                excel_data = {
+                    "Doelenboom": [],
+                    "Interventies": [],
+                    "Indicatoren": [],
+                    "PC_Mapping": []
+                }
+                
+                # Populate Doelenboom tab
+                for outcome in data["outcomes"]:
+                    for sg in data["strategic_goals"].get(outcome["id"], []):
+                        for yg in data["year_goals"].get(sg["id"], []):
+                            mechs = data["mechanisms"].get(sg["id"], [])
+                            mech_text = mechs[0]["statement"][:100] if mechs else ""
+                            open_count = len([p for p in data["open_points"] if p.get("status") == "open"])
+                            
+                            excel_data["Doelenboom"].append({
+                                "Domein": pc.get("domain", ""),
+                                "Programma": pc.get("program", ""),
+                                "Outcome_ID": outcome["id"][:8],
+                                "Outcome_Tekst": outcome["statement"],
+                                "StrategischDoel_ID": sg["id"][:8],
+                                "StrategischDoel_Tekst": sg["statement"],
+                                "Jaardoel_ID": yg["id"][:8],
+                                "Jaardoel_Tekst": yg["statement"],
+                                "Jaardoel_Jaar": yg.get("year", ""),
+                                "Mechanisme": mech_text,
+                                "Status": "OK",
+                                "OpenPunten_Count": open_count
+                            })
+                
+                # Populate Interventies tab
+                for yg in data["year_goals_list"]:
+                    for interv in data["interventions"].get(yg["id"], []):
+                        excel_data["Interventies"].append({
+                            "Jaar": yg.get("year", ""),
+                            "Jaardoel_ID": yg["id"][:8],
+                            "Jaardoel_Tekst": yg["statement"],
+                            "Interventie_ID": interv["id"][:8],
+                            "Interventie_Tekst": interv["statement"],
+                            "Eigenaar_Afdeling": pc.get("department", ""),
+                            "Eigenaar_Team": pc.get("team", ""),
+                            "Budgettag": interv.get("budget_tag", ""),
+                            "Start": interv.get("timeline", ""),
+                            "Eind": ""
+                        })
+                
+                # Populate Indicatoren tab
+                for yg in data["year_goals_list"]:
+                    for ind in data["indicators"].get(yg["id"], []):
+                        excel_data["Indicatoren"].append({
+                            "Jaar": yg.get("year", ""),
+                            "Jaardoel_ID": yg["id"][:8],
+                            "Jaardoel_Tekst": yg["statement"],
+                            "Indicator_ID": ind["id"][:8],
+                            "Indicator_Type": ind.get("indicator_type", ""),
+                            "Definitie": ind.get("definition", ""),
+                            "Eenheid": ind.get("unit", ""),
+                            "Bron": ind.get("source", ""),
+                            "Frequentie": ind.get("frequency", ""),
+                            "Streefwaarde": ""
+                        })
+                
+                # Populate PC_Mapping tab
+                excel_data["PC_Mapping"].append({
+                    "Project_ID": data["project"]["id"][:8],
+                    "Domein": pc.get("domain", ""),
+                    "Programma": pc.get("program", ""),
+                    "Subprogramma": pc.get("subprogram", ""),
+                    "Jaarplan_Doel": ambitie[:100] if ambitie else "",
+                    "Begrotings_Doel": "",
+                    "Doelenboom_IDs": ", ".join([o["id"][:8] for o in data["outcomes"]])
+                })
+                
+                outputs["goal_tree_matrix"] = OutputResult(
+                    type="goal_tree_matrix",
+                    status="success",
+                    data={"xlsx_schema": {"tabs": list(EXCEL_TABS_SCHEMA.keys()), "rows": excel_data}},
+                    warnings=[]
+                )
+            
+            elif output_type == "goal_tree_visual":
+                mermaid_code = generate_mermaid_diagram(
+                    data["outcomes"],
+                    data["strategic_goals"],
+                    data["year_goals"]
+                )
+                
+                # Generate nodes/edges for React Flow
+                nodes = []
+                edges = []
+                
+                # Root node (Ambitie)
+                nodes.append({
+                    "id": "ambitie",
+                    "type": "ambitie",
+                    "position": {"x": 400, "y": 0},
+                    "data": {"label": "Ambitie", "text": ambitie[:100] if ambitie else ""}
+                })
+                
+                # Outcome nodes
+                for i, outcome in enumerate(data["outcomes"]):
+                    node_id = f"outcome_{outcome['id'][:8]}"
+                    nodes.append({
+                        "id": node_id,
+                        "type": "outcome",
+                        "position": {"x": i * 300, "y": 150},
+                        "data": {"label": f"Outcome {i+1}", "text": outcome["statement"]}
+                    })
+                    edges.append({"id": f"e-ambitie-{node_id}", "source": "ambitie", "target": node_id})
+                    
+                    # Strategic goal nodes
+                    for j, sg in enumerate(data["strategic_goals"].get(outcome["id"], [])):
+                        sg_node_id = f"sg_{sg['id'][:8]}"
+                        nodes.append({
+                            "id": sg_node_id,
+                            "type": "strategic_goal",
+                            "position": {"x": i * 300 + j * 150, "y": 300},
+                            "data": {"label": f"SD {j+1}", "text": sg["statement"]}
+                        })
+                        edges.append({"id": f"e-{node_id}-{sg_node_id}", "source": node_id, "target": sg_node_id})
+                
+                outputs["goal_tree_visual"] = OutputResult(
+                    type="goal_tree_visual",
+                    status="success",
+                    data={
+                        "mermaid": mermaid_code,
+                        "nodes": nodes,
+                        "edges": edges
+                    },
+                    warnings=[]
+                )
+        
+        except Exception as e:
+            logger.error(f"Generate error for {output_type}: {e}")
+            outputs[output_type] = OutputResult(
+                type=output_type,
+                status="error",
+                warnings=[str(e)]
+            )
+    
+    return GenerateResponse(
+        project_id=request.project_id,
+        generated_at=datetime.now(timezone.utc).isoformat(),
+        outputs=outputs,
+        open_points_remaining=[{"id": p["id"], "title": p.get("title", ""), "severity": p.get("severity", "MEDIUM")} for p in open_points_remaining],
+        version="v1"
+    )
+
+@api_router.get("/generate/{project_id}/status")
+async def get_generate_status(project_id: str, user: dict = Depends(get_current_user)):
+    """Get generation readiness status for a project"""
+    data = await get_project_full_data(project_id, user["tenant_id"])
+    if not data:
+        raise HTTPException(status_code=404, detail="Project niet gevonden")
+    
+    open_points = [p for p in data["open_points"] if p.get("status") == "open"]
+    has_outcomes = len(data["outcomes"]) > 0
+    has_strategic_goals = any(data["strategic_goals"].values())
+    has_ambitie = bool(data["wizard_data"].get("ambitie", {}).get("tekst"))
+    pc_complete = data["project"].get("pc_alignment_status") == "complete"
+    
+    # Determine overall status
+    if not has_ambitie or not has_outcomes:
+        status = "BLOKKADE"
+        message = "Vul eerst ambitie en outcomes in"
+    elif len(open_points) > 10 and any(p.get("severity") == "HIGH" for p in open_points):
+        status = "WAARSCHUWING"
+        message = f"{len(open_points)} open punten waarvan enkele HIGH priority"
+    elif len(open_points) > 0:
+        status = "WAARSCHUWING"
+        message = f"{len(open_points)} open punten"
+    else:
+        status = "OK"
+        message = "Klaar om te genereren"
+    
+    return {
+        "project_id": project_id,
+        "status": status,
+        "message": message,
+        "details": {
+            "has_ambitie": has_ambitie,
+            "has_outcomes": has_outcomes,
+            "outcomes_count": len(data["outcomes"]),
+            "has_strategic_goals": has_strategic_goals,
+            "strategic_goals_count": len(data["strategic_goals_list"]),
+            "year_goals_count": len(data["year_goals_list"]),
+            "interventions_count": len(data["interventions_list"]),
+            "indicators_count": len(data["indicators_list"]),
+            "open_points_count": len(open_points),
+            "open_points_high": len([p for p in open_points if p.get("severity") == "HIGH"]),
+            "pc_complete": pc_complete
+        },
+        "available_outputs": list(EXPORT_FORMATS.keys())
+    }
+
+@api_router.post("/generate/{project_id}/export/{output_type}/{format}")
+async def export_generated_output(
+    project_id: str, 
+    output_type: str, 
+    format: str,
+    user: dict = Depends(get_current_user)
+):
+    """Export a specific output in a specific format"""
+    if output_type not in EXPORT_FORMATS:
+        raise HTTPException(status_code=400, detail=f"Onbekend output type: {output_type}")
+    if format not in EXPORT_FORMATS[output_type]:
+        raise HTTPException(status_code=400, detail=f"Format {format} niet beschikbaar voor {output_type}")
+    
+    # Generate the output first
+    request = GenerateRequest(
+        project_id=project_id,
+        output_types=[output_type],
+        detail_level="standaard",
+        tone="B2"
+    )
+    
+    result = await generate_multi_output(request, user)
+    output = result.outputs.get(output_type)
+    
+    if not output or output.status == "error":
+        raise HTTPException(status_code=500, detail="Genereren mislukt")
+    
+    data = await get_project_full_data(project_id, user["tenant_id"])
+    project = data["project"]
+    
+    if format == "json":
+        return output.model_dump()
+    
+    elif format == "docx":
+        # Create DOCX document
+        doc = Document()
+        
+        # Title
+        title = doc.add_heading(project["titel"], 0)
+        title.alignment = WD_ALIGN_PARAGRAPH.CENTER
+        
+        # Metadata
+        doc.add_paragraph(f"Gegenereerd: {datetime.now().strftime('%d-%m-%Y %H:%M')}")
+        doc.add_paragraph(f"Type: {output_type.replace('_', ' ').title()}")
+        doc.add_paragraph("")
+        
+        # Content - convert markdown to paragraphs
+        if output.markdown:
+            for line in output.markdown.split("\n"):
+                if line.startswith("# "):
+                    doc.add_heading(line[2:], level=1)
+                elif line.startswith("## "):
+                    doc.add_heading(line[3:], level=2)
+                elif line.startswith("### "):
+                    doc.add_heading(line[4:], level=3)
+                elif line.startswith("- "):
+                    doc.add_paragraph(line[2:], style='List Bullet')
+                elif line.strip():
+                    # Remove markdown formatting
+                    clean_line = line.replace("**", "").replace("*", "")
+                    doc.add_paragraph(clean_line)
+        
+        # Save to buffer
+        buffer = io.BytesIO()
+        doc.save(buffer)
+        buffer.seek(0)
+        
+        filename = f"{project['titel'][:30]}_{output_type}.docx"
+        return Response(
+            content=buffer.getvalue(),
+            media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            headers={"Content-Disposition": f"attachment; filename={filename}"}
+        )
+    
+    elif format == "xlsx":
+        if output_type != "goal_tree_matrix" or not output.data:
+            raise HTTPException(status_code=400, detail="XLSX alleen beschikbaar voor goal_tree_matrix")
+        
+        wb = Workbook()
+        
+        # Header style
+        header_font = Font(bold=True, color="FFFFFF")
+        header_fill = PatternFill(start_color="1E3A8A", end_color="1E3A8A", fill_type="solid")
+        thin_border = Border(
+            left=Side(style='thin'),
+            right=Side(style='thin'),
+            top=Side(style='thin'),
+            bottom=Side(style='thin')
+        )
+        
+        xlsx_data = output.data.get("xlsx_schema", {}).get("rows", {})
+        
+        for tab_idx, (tab_name, columns) in enumerate(EXCEL_TABS_SCHEMA.items()):
+            if tab_idx == 0:
+                ws = wb.active
+                ws.title = tab_name
+            else:
+                ws = wb.create_sheet(title=tab_name)
+            
+            # Write headers
+            for col_idx, col_name in enumerate(columns, 1):
+                cell = ws.cell(row=1, column=col_idx, value=col_name)
+                cell.font = header_font
+                cell.fill = header_fill
+                cell.border = thin_border
+                cell.alignment = Alignment(horizontal='center')
+            
+            # Write data
+            rows = xlsx_data.get(tab_name, [])
+            for row_idx, row_data in enumerate(rows, 2):
+                for col_idx, col_name in enumerate(columns, 1):
+                    # Convert column name to match dict keys
+                    key = col_name
+                    value = row_data.get(key, "")
+                    cell = ws.cell(row=row_idx, column=col_idx, value=value)
+                    cell.border = thin_border
+            
+            # Adjust column widths
+            for col_idx in range(1, len(columns) + 1):
+                ws.column_dimensions[chr(64 + col_idx)].width = 20
+        
+        buffer = io.BytesIO()
+        wb.save(buffer)
+        buffer.seek(0)
+        
+        filename = f"{project['titel'][:30]}_doelenboom.xlsx"
+        return Response(
+            content=buffer.getvalue(),
+            media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            headers={"Content-Disposition": f"attachment; filename={filename}"}
+        )
+    
+    elif format in ["svg", "png"]:
+        # Return mermaid code for client-side rendering
+        if output_type == "goal_tree_visual" and output.data:
+            return {
+                "mermaid": output.data.get("mermaid", ""),
+                "render_hint": f"Render as {format.upper()} using mermaid-js"
+            }
+        raise HTTPException(status_code=400, detail="Visualisatie data niet beschikbaar")
+    
+    elif format == "pdf":
+        # Use existing PDF generation with the markdown content
+        if not output.markdown:
+            raise HTTPException(status_code=400, detail="Geen content om te exporteren")
+        
+        html_content = f"""<!DOCTYPE html>
+<html lang="nl">
+<head>
+    <meta charset="UTF-8">
+    <title>{project['titel']} - {output_type.replace('_', ' ').title()}</title>
+    <style>
+        @page {{ margin: 2cm; }}
+        body {{ font-family: 'Segoe UI', Arial, sans-serif; line-height: 1.6; color: #1e293b; }}
+        h1 {{ color: #1e3a8a; border-bottom: 2px solid #1e3a8a; padding-bottom: 10px; }}
+        h2 {{ color: #1e3a8a; margin-top: 30px; }}
+        h3 {{ color: #334155; }}
+        ul {{ padding-left: 20px; }}
+        li {{ margin: 5px 0; }}
+        .meta {{ color: #64748b; font-size: 12px; margin-bottom: 20px; }}
+    </style>
+</head>
+<body>
+    <h1>{project['titel']}</h1>
+    <div class="meta">
+        Type: {output_type.replace('_', ' ').title()}<br>
+        Gegenereerd: {datetime.now().strftime('%d %B %Y')}<br>
+        {f"Programma: {data['pc_context'].get('program', '')}" if data['pc_context'].get('program') else ""}
+    </div>
+    {markdown.markdown(output.markdown)}
+</body>
+</html>"""
+        
+        from weasyprint import HTML
+        pdf_bytes = HTML(string=html_content).write_pdf()
+        
+        filename = f"{project['titel'][:30]}_{output_type}.pdf"
+        return Response(
+            content=pdf_bytes,
+            media_type="application/pdf",
+            headers={"Content-Disposition": f"attachment; filename={filename}"}
+        )
     
     # Get all data
     wizard_steps = await db.wizard_steps.find({"project_id": project_id}, {"_id": 0}).to_list(20)
