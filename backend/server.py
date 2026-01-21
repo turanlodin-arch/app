@@ -1983,6 +1983,16 @@ async def export_generated_output(
             headers={"Content-Disposition": f"attachment; filename={filename}"}
         )
     
+    raise HTTPException(status_code=400, detail=f"Onbekend format: {format}")
+
+# ============== PDF EXPORT (Legacy) ==============
+
+@api_router.get("/export/{project_id}/pdf")
+async def export_pdf(project_id: str, user: dict = Depends(get_current_user)):
+    project = await db.projects.find_one({"id": project_id, "tenant_id": user["tenant_id"]}, {"_id": 0})
+    if not project:
+        raise HTTPException(status_code=404, detail="Project niet gevonden")
+    
     # Get all data
     wizard_steps = await db.wizard_steps.find({"project_id": project_id}, {"_id": 0}).to_list(20)
     outcomes = await db.outcomes.find({"project_id": project_id}, {"_id": 0}).to_list(50)
