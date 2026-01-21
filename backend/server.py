@@ -1452,9 +1452,9 @@ async def export_pdf(project_id: str, user: dict = Depends(get_current_user)):
             <li>3. Context & Probleem</li>
             <li>4. Ambitie</li>
             <li>5. Outcomes</li>
-            <li>5. Doelenboom</li>
-            <li>6. Jaarplanmatrix</li>
-            <li>7. Open Punten & Besluiten</li>
+            <li>6. Doelenboom</li>
+            <li>7. Jaarplanmatrix</li>
+            <li>8. Open Punten & Besluiten</li>
         </ul>
     </div>
     
@@ -1463,28 +1463,36 @@ async def export_pdf(project_id: str, user: dict = Depends(get_current_user)):
         <h1>1. Managementsamenvatting</h1>
         <p>Dit beleidsdocument beschrijft de doelenboom voor <strong>{project['titel']}</strong> 
         binnen het domein {project['domein']} voor de periode {project['periode']}.</p>
+        {f"<p><strong>Programma:</strong> {pc_context['program']}</p>" if pc_context['program'] else ""}
         <p><strong>Doelgroepen:</strong> {project['doelgroepen']}</p>
         <p>De doelenboom bevat {len(outcomes)} outcome(s) en {len(strategic_goals)} strategische doelen.</p>
+        {f"<p><strong>P&C Status:</strong> Volledig gekoppeld</p>" if pc_is_complete else "<p><strong>P&C Status:</strong> <em>Incompleet - metadata ontbreekt</em></p>"}
     </div>
     
-    <!-- Chapter 2: Context -->
+    <!-- Chapter 2: Gemeentelijke Context (P&C) -->
     <div class="chapter">
-        <h1>2. Context & Probleem</h1>
+        <h1>2. Gemeentelijke Context (P&C)</h1>
+        {pc_context_html}
+    </div>
+    
+    <!-- Chapter 3: Context -->
+    <div class="chapter">
+        <h1>3. Context & Probleem</h1>
         <h2>Probleemschets</h2>
         <p>{project['probleemschets']}</p>
         <h2>Doelgroepen</h2>
         <p>{project['doelgroepen']}</p>
     </div>
     
-    <!-- Chapter 3: Ambitie -->
+    <!-- Chapter 4: Ambitie -->
     <div class="chapter">
-        <h1>3. Ambitie</h1>
+        <h1>4. Ambitie</h1>
         <p>{wizard_data.get('ambitie', {}).get('tekst', '[Nog in te vullen]')}</p>
     </div>
     
-    <!-- Chapter 4: Outcomes -->
+    <!-- Chapter 5: Outcomes -->
     <div class="chapter">
-        <h1>4. Outcomes</h1>
+        <h1>5. Outcomes</h1>
         {''.join([f'''
         <div style="margin: 20px 0; padding: 15px; background: #f8fafc; border-radius: 8px;">
             <h3>Outcome {i+1}</h3>
@@ -1494,9 +1502,9 @@ async def export_pdf(project_id: str, user: dict = Depends(get_current_user)):
         ''' for i, o in enumerate(outcomes)])}
     </div>
     
-    <!-- Chapter 5: Goal Tree -->
+    <!-- Chapter 6: Goal Tree -->
     <div class="chapter">
-        <h1>5. Doelenboom</h1>
+        <h1>6. Doelenboom</h1>
         <div class="goal-tree">
             <p><strong>Ambitie:</strong> {wizard_data.get('ambitie', {}).get('tekst', '[Nog in te vullen]')[:200]}...</p>
             <ul>
