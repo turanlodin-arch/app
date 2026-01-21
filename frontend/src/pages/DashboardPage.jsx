@@ -22,7 +22,8 @@ import {
   Search,
   MoreVertical,
   Trash2,
-  ArrowRight
+  ArrowRight,
+  Settings
 } from 'lucide-react';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '../components/ui/dropdown-menu';
 import { toast } from 'sonner';
