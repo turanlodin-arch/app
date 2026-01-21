@@ -6,6 +6,7 @@ import RegisterPage from './pages/RegisterPage';
 import DashboardPage from './pages/DashboardPage';
 import WizardPage from './pages/WizardPage';
 import AdminPage from './pages/AdminPage';
+import GenerateCenterPage from './pages/GenerateCenterPage';
 import './App.css';
 
 // Protected route wrapper
