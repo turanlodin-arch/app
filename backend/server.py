@@ -1520,9 +1520,9 @@ async def export_pdf(project_id: str, user: dict = Depends(get_current_user)):
         </div>
     </div>
     
-    <!-- Chapter 6: Year Plan Matrix -->
+    <!-- Chapter 7: Year Plan Matrix -->
     <div class="chapter">
-        <h1>6. Jaarplanmatrix</h1>
+        <h1>7. Jaarplanmatrix</h1>
         <table>
             <thead>
                 <tr>
@@ -1543,9 +1543,9 @@ async def export_pdf(project_id: str, user: dict = Depends(get_current_user)):
         </table>
     </div>
     
-    <!-- Chapter 7: Open Points -->
+    <!-- Chapter 8: Open Points -->
     <div class="chapter">
-        <h1>7. Open Punten & Besluiten</h1>
+        <h1>8. Open Punten & Besluiten</h1>
         {''.join([f'''
         <div class="open-point {'resolved' if p['status'] != 'open' else ''}">
             <strong>{p['title']}</strong>
