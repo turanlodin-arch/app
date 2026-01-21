@@ -57,6 +57,15 @@ export default function WizardPage() {
   const [lastSaved, setLastSaved] = useState(null);
   const [completedSteps, setCompletedSteps] = useState({});
   
+  // P&C Reference Data
+  const [domains, setDomains] = useState([]);
+  const [policyFields, setPolicyFields] = useState([]);
+  const [departments, setDepartments] = useState([]);
+  const [teams, setTeams] = useState([]);
+  const [programs, setPrograms] = useState([]);
+  const [subPrograms, setSubPrograms] = useState([]);
+  const [pcStatus, setPcStatus] = useState(null);
+  
   // Step data
   const [ambitie, setAmbitie] = useState('');
   const [outcomes, setOutcomes] = useState([]);
@@ -86,8 +95,77 @@ export default function WizardPage() {
   const [generating, setGenerating] = useState(false);
   const [exportReadiness, setExportReadiness] = useState(null);
 
+  // Load P&C Reference Data
+  const loadPCReferenceData = async () => {
+    try {
+      const [domainsRes, deptsRes, progsRes] = await Promise.all([
+        adminAPI.getDomains(),
+        adminAPI.getDepartments(),
+        adminAPI.getPrograms()
+      ]);
+      setDomains(domainsRes.data || []);
+      setDepartments(deptsRes.data || []);
+      setPrograms(progsRes.data || []);
+    } catch (err) {
+      console.error('Failed to load P&C reference data:', err);
+    }
+  };
+
+  // Load policy fields when domain changes
+  const loadPolicyFields = async (domainId) => {
+    if (!domainId) {
+      setPolicyFields([]);
+      return;
+    }
+    try {
+      const res = await adminAPI.getPolicyFields(domainId);
+      setPolicyFields(res.data || []);
+    } catch (err) {
+      console.error('Failed to load policy fields:', err);
+    }
+  };
+
+  // Load teams when department changes
+  const loadTeams = async (deptId) => {
+    if (!deptId) {
+      setTeams([]);
+      return;
+    }
+    try {
+      const res = await adminAPI.getTeams(deptId);
+      setTeams(res.data || []);
+    } catch (err) {
+      console.error('Failed to load teams:', err);
+    }
+  };
+
+  // Load subprograms when program changes
+  const loadSubPrograms = async (progId) => {
+    if (!progId) {
+      setSubPrograms([]);
+      return;
+    }
+    try {
+      const res = await adminAPI.getSubPrograms(progId);
+      setSubPrograms(res.data || []);
+    } catch (err) {
+      console.error('Failed to load subprograms:', err);
+    }
+  };
+
+  // Load P&C status
+  const loadPCStatus = async () => {
+    try {
+      const res = await pcAPI.getProjectStatus(projectId);
+      setPcStatus(res.data);
+    } catch (err) {
+      console.error('Failed to load P&C status:', err);
+    }
+  };
+
   useEffect(() => {
     loadProjectData();
+    loadPCReferenceData();
   }, [projectId]);
 
   const loadProjectData = async () => {
