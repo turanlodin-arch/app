@@ -128,6 +128,15 @@ export default function DashboardPage() {
               <Button 
                 variant="ghost" 
                 size="icon" 
+                onClick={() => navigate('/admin')}
+                data-testid="admin-btn"
+                title="P&C Referentiedata Beheer"
+              >
+                <Settings className="w-5 h-5" />
+              </Button>
+              <Button 
+                variant="ghost" 
+                size="icon" 
                 onClick={handleLogout}
                 data-testid="logout-btn"
               >
