@@ -78,6 +78,11 @@ function AppRoutes() {
           <AdminPage />
         </ProtectedRoute>
       } />
+      <Route path="/generate/:projectId" element={
+        <ProtectedRoute>
+          <GenerateCenterPage />
+        </ProtectedRoute>
+      } />
       
       {/* Default redirect */}
       <Route path="/" element={<Navigate to="/dashboard" replace />} />
