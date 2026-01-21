@@ -177,23 +177,23 @@ export const generateAPI = {
   // Generate multiple outputs
   generateMulti: (data) => api.post('/generate/multi', data),
   
-  // Export specific output
+  // Export specific output (POST endpoint)
   exportOutput: (projectId, outputType, format) => 
-    api.get(`/generate/${projectId}/export/${outputType}/${format}`, {
+    api.post(`/generate/${projectId}/export/${outputType}/${format}`, {}, {
       responseType: format === 'json' ? 'json' : 'blob'
     }),
   
   // Export as PDF
   exportPdf: (projectId, outputType) => 
-    api.get(`/generate/${projectId}/export/${outputType}/pdf`, { responseType: 'blob' }),
+    api.post(`/generate/${projectId}/export/${outputType}/pdf`, {}, { responseType: 'blob' }),
   
   // Export as DOCX
   exportDocx: (projectId, outputType) => 
-    api.get(`/generate/${projectId}/export/${outputType}/docx`, { responseType: 'blob' }),
+    api.post(`/generate/${projectId}/export/${outputType}/docx`, {}, { responseType: 'blob' }),
   
   // Export as XLSX
   exportXlsx: (projectId) => 
-    api.get(`/generate/${projectId}/export/goal_tree_matrix/xlsx`, { responseType: 'blob' }),
+    api.post(`/generate/${projectId}/export/goal_tree_matrix/xlsx`, {}, { responseType: 'blob' }),
 };
 
 export default api;
