@@ -1415,7 +1415,7 @@ async def export_pdf(project_id: str, user: dict = Depends(get_current_user)):
         .chapter:first-of-type {{ page-break-before: avoid; }}
         table {{ width: 100%; border-collapse: collapse; margin: 20px 0; }}
         th, td {{ border: 1px solid #e2e8f0; padding: 12px; text-align: left; }}
-        th {{ background: #f1f5f9; color: #1e3a8a; }}
+        th {{ background: #f1f5f9; color: #1e3a8a; width: 30%; }}
         .goal-tree {{ background: #f8fafc; padding: 20px; border-radius: 8px; margin: 20px 0; }}
         .goal-tree ul {{ padding-left: 20px; }}
         .open-point {{ background: #fef3c7; padding: 10px; margin: 10px 0; border-left: 4px solid #f59e0b; }}
@@ -1424,6 +1424,8 @@ async def export_pdf(project_id: str, user: dict = Depends(get_current_user)):
         .badge-high {{ background: #fee2e2; color: #991b1b; }}
         .badge-medium {{ background: #fef3c7; color: #92400e; }}
         .badge-low {{ background: #e0f2fe; color: #075985; }}
+        .pc-context {{ background: #f0fdf4; padding: 15px; border-radius: 8px; margin: 20px 0; border: 1px solid #86efac; }}
+        .pc-warning {{ background: #fef9c3; padding: 15px; border-radius: 8px; margin: 20px 0; border: 1px solid #fde047; }}
         footer {{ text-align: center; color: #64748b; font-size: 10px; margin-top: 40px; }}
     </style>
 </head>
@@ -1435,6 +1437,7 @@ async def export_pdf(project_id: str, user: dict = Depends(get_current_user)):
             <strong>Organisatie:</strong> {user['organization']}<br>
             <strong>Domein:</strong> {project['domein']}<br>
             <strong>Periode:</strong> {project['periode']}<br>
+            {f"<strong>Programma:</strong> {pc_context['program']}<br>" if pc_context['program'] else ""}
             <strong>Datum:</strong> {datetime.now().strftime('%d %B %Y')}<br>
             <strong>Document-ID:</strong> {project_id[:8]}
         </p>
@@ -1445,9 +1448,10 @@ async def export_pdf(project_id: str, user: dict = Depends(get_current_user)):
         <h1>Inhoudsopgave</h1>
         <ul>
             <li>1. Managementsamenvatting</li>
-            <li>2. Context & Probleem</li>
-            <li>3. Ambitie</li>
-            <li>4. Outcomes</li>
+            <li>2. Gemeentelijke Context (P&C)</li>
+            <li>3. Context & Probleem</li>
+            <li>4. Ambitie</li>
+            <li>5. Outcomes</li>
             <li>5. Doelenboom</li>
             <li>6. Jaarplanmatrix</li>
             <li>7. Open Punten & Besluiten</li>
