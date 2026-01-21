@@ -1342,6 +1342,57 @@ async def export_pdf(project_id: str, user: dict = Depends(get_current_user)):
     
     wizard_data = {step["step_key"]: step.get("data", {}) for step in wizard_steps}
     
+    # Get P&C reference data names
+    pc_context = {"domain": None, "policy_field": None, "department": None, "team": None, "program": None, "subprogram": None}
+    if project.get("domain_id"):
+        d = await db.domains.find_one({"id": project["domain_id"]}, {"_id": 0, "name": 1})
+        pc_context["domain"] = d["name"] if d else None
+    if project.get("policy_field_id"):
+        pf = await db.policy_fields.find_one({"id": project["policy_field_id"]}, {"_id": 0, "name": 1})
+        pc_context["policy_field"] = pf["name"] if pf else None
+    if project.get("department_id"):
+        dept = await db.departments.find_one({"id": project["department_id"]}, {"_id": 0, "name": 1})
+        pc_context["department"] = dept["name"] if dept else None
+    if project.get("team_id"):
+        team = await db.teams.find_one({"id": project["team_id"]}, {"_id": 0, "name": 1})
+        pc_context["team"] = team["name"] if team else None
+    if project.get("program_id"):
+        prog = await db.programs.find_one({"id": project["program_id"]}, {"_id": 0, "name": 1})
+        pc_context["program"] = prog["name"] if prog else None
+    if project.get("subprogram_id"):
+        sub = await db.subprograms.find_one({"id": project["subprogram_id"]}, {"_id": 0, "name": 1})
+        pc_context["subprogram"] = sub["name"] if sub else None
+    
+    pc_alignment_status = project.get("pc_alignment_status", "incomplete")
+    pc_is_complete = pc_alignment_status == "complete"
+    
+    # Build P&C context HTML section
+    pc_context_html = ""
+    if pc_is_complete:
+        pc_context_html = f"""
+        <div class="pc-context">
+            <h2>Gemeentelijke Context</h2>
+            <table>
+                <tr><th>Domein</th><td>{pc_context['domain'] or '-'}</td></tr>
+                <tr><th>Beleidsveld</th><td>{pc_context['policy_field'] or '-'}</td></tr>
+                <tr><th>Programma (P&C)</th><td>{pc_context['program'] or '-'}</td></tr>
+                {f"<tr><th>Subprogramma</th><td>{pc_context['subprogram']}</td></tr>" if pc_context['subprogram'] else ""}
+                <tr><th>Afdeling</th><td>{pc_context['department'] or '-'}</td></tr>
+                {f"<tr><th>Team</th><td>{pc_context['team']}</td></tr>" if pc_context['team'] else ""}
+                <tr><th>P&C Jaar</th><td>{project.get('pc_year') or '-'}</td></tr>
+                <tr><th>Type</th><td>{project.get('pc_type') or '-'}</td></tr>
+            </table>
+        </div>
+        """
+    else:
+        pc_context_html = """
+        <div class="pc-warning">
+            <h2>Gemeentelijke Context</h2>
+            <p><strong>⚠️ P&C-koppeling: INCOMPLEET</strong></p>
+            <p>Dit project mist de volledige P&C-metadata. Vul Stap A aan met domein, beleidsveld, programma en afdeling.</p>
+        </div>
+        """
+    
     # Build HTML
     html_content = f"""<!DOCTYPE html>
 <html lang="nl">
