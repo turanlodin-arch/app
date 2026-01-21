@@ -125,4 +125,48 @@ export const exportAPI = {
   checkReadiness: (projectId) => api.get(`/export/${projectId}/readiness`),
 };
 
+// P&C Reference Data API (Admin)
+export const adminAPI = {
+  // Domains
+  getDomains: () => api.get('/admin/domains'),
+  createDomain: (data) => api.post('/admin/domains', data),
+  deleteDomain: (id) => api.delete(`/admin/domains/${id}`),
+  
+  // Policy Fields
+  getPolicyFields: (domainId) => api.get(`/admin/policy-fields${domainId ? `?domain_id=${domainId}` : ''}`),
+  createPolicyField: (data) => api.post('/admin/policy-fields', data),
+  deletePolicyField: (id) => api.delete(`/admin/policy-fields/${id}`),
+  
+  // Departments
+  getDepartments: () => api.get('/admin/departments'),
+  createDepartment: (data) => api.post('/admin/departments', data),
+  deleteDepartment: (id) => api.delete(`/admin/departments/${id}`),
+  
+  // Teams
+  getTeams: (departmentId) => api.get(`/admin/teams${departmentId ? `?department_id=${departmentId}` : ''}`),
+  createTeam: (data) => api.post('/admin/teams', data),
+  deleteTeam: (id) => api.delete(`/admin/teams/${id}`),
+  
+  // Programs
+  getPrograms: () => api.get('/admin/programs'),
+  createProgram: (data) => api.post('/admin/programs', data),
+  deleteProgram: (id) => api.delete(`/admin/programs/${id}`),
+  
+  // SubPrograms
+  getSubPrograms: (programId) => api.get(`/admin/subprograms${programId ? `?program_id=${programId}` : ''}`),
+  createSubProgram: (data) => api.post('/admin/subprograms', data),
+  deleteSubProgram: (id) => api.delete(`/admin/subprograms/${id}`),
+  
+  // Seed Data
+  seedData: (includeSeedData = true) => api.post('/admin/seed-data', { include_seed_data: includeSeedData }),
+  
+  // Migration
+  migrateProjects: () => api.post('/admin/migrate-projects'),
+};
+
+// P&C Status API
+export const pcAPI = {
+  getProjectStatus: (projectId) => api.get(`/projects/${projectId}/pc-status`),
+};
+
 export default api;
