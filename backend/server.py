@@ -423,6 +423,11 @@ async def create_project(project_data: ProjectCreate, user: dict = Depends(get_c
     project_id = str(uuid.uuid4())
     now = datetime.now(timezone.utc).isoformat()
     
+    # Calculate P&C alignment status
+    pc_fields = [project_data.domain_id, project_data.policy_field_id, 
+                 project_data.department_id, project_data.program_id]
+    pc_alignment_status = PC_ALIGNMENT_COMPLETE if all(pc_fields) else PC_ALIGNMENT_INCOMPLETE
+    
     project_doc = {
         "id": project_id,
         "tenant_id": user["tenant_id"],
@@ -436,6 +441,17 @@ async def create_project(project_data: ProjectCreate, user: dict = Depends(get_c
         "current_step": 1,
         "step_statuses": {},
         "completed_steps": {},
+        # P&C metadata
+        "domain_id": project_data.domain_id,
+        "policy_field_id": project_data.policy_field_id,
+        "department_id": project_data.department_id,
+        "team_id": project_data.team_id,
+        "program_id": project_data.program_id,
+        "subprogram_id": project_data.subprogram_id,
+        "pc_year": project_data.pc_year,
+        "pc_type": project_data.pc_type,
+        "pc_relations": project_data.pc_relations or [],
+        "pc_alignment_status": pc_alignment_status,
         "created_at": now,
         "updated_at": now
     }
