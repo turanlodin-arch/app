@@ -1560,8 +1560,8 @@ async def generate_multi_output(request: GenerateRequest, user: dict = Depends(g
                     detail_level=request.detail_level
                 )
                 
-                chat = LlmChat(api_key=os.environ.get("EMERGENT_API_KEY"))
-                response = await chat.send_async(UserMessage(prompt))
+                chat = await get_llm_chat("Je bent een P&C-adviseur voor Nederlandse gemeenten.")
+                response = await chat.send_message(UserMessage(text=prompt))
                 
                 outputs["budget_policy_text"] = OutputResult(
                     type="budget_policy_text",
