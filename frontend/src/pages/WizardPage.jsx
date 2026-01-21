@@ -291,6 +291,42 @@ export default function WizardPage() {
     }
   };
 
+  // Update P&C field
+  const updatePCField = async (field, value) => {
+    try {
+      const res = await projectsAPI.update(projectId, { [field]: value });
+      setProject(res.data);
+      
+      // Load dependent data
+      if (field === 'domain_id') {
+        loadPolicyFields(value);
+        // Clear policy field if domain changed
+        if (project?.policy_field_id) {
+          await projectsAPI.update(projectId, { policy_field_id: null });
+        }
+      } else if (field === 'department_id') {
+        loadTeams(value);
+        // Clear team if department changed
+        if (project?.team_id) {
+          await projectsAPI.update(projectId, { team_id: null });
+        }
+      } else if (field === 'program_id') {
+        loadSubPrograms(value);
+        // Clear subprogram if program changed
+        if (project?.subprogram_id) {
+          await projectsAPI.update(projectId, { subprogram_id: null });
+        }
+      }
+      
+      // Reload P&C status
+      loadPCStatus();
+      toast.success('P&C metadata bijgewerkt');
+    } catch (error) {
+      console.error('Failed to update P&C field:', error);
+      toast.error('Kon P&C veld niet bijwerken');
+    }
+  };
+
   // Mark step as completed/ready
   const markStepCompleted = async (stepKey) => {
     const newCompleted = { ...completedSteps, [stepKey]: true };
